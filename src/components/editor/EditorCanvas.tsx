@@ -1,9 +1,7 @@
 "use client";
 
-import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   KeyboardSensor,
-  PointerSensor,
   TouchSensor,
   closestCenter,
   useSensor,
@@ -20,22 +18,9 @@ import { DndContext } from "@dnd-kit/core";
 import { RenderSections } from "@/components/sections";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/store/editorStore";
+import { MouseOnlyPointerSensor, TOUCH_ACTIVATION } from "./sensors";
 import { SortableSection } from "./SortableSection";
 import type { ViewportMode } from "./types";
-
-/**
- * PointerSensor restricted to mouse so TouchSensor exclusively governs touch
- * gestures with a 180ms activation delay — scrolling on mobile never locks.
- */
-class MouseOnlyPointerSensor extends PointerSensor {
-  static activators = [
-    {
-      eventName: "onPointerDown" as const,
-      handler: ({ nativeEvent: event }: ReactPointerEvent) =>
-        event.isPrimary && event.button === 0 && event.pointerType === "mouse",
-    },
-  ];
-}
 
 interface EditorCanvasProps {
   viewport: ViewportMode;
@@ -49,7 +34,7 @@ export function EditorCanvas({ viewport, onDragNotice }: EditorCanvasProps) {
 
   const sensors = useSensors(
     useSensor(MouseOnlyPointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: TOUCH_ACTIVATION }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
