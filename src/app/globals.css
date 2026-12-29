@@ -1,0 +1,95 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --canvas: #fafaf9;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --ink-subtle: #64748b;
+  --hairline: #e7e5e4;
+  --accent: #0d9488;
+  --accent-dark: #0f766e;
+  --accent-soft: #f0fdfa;
+  --amber-bg: #fffbeb;
+  --amber-border: #fde68a;
+  --amber-ink: #92400e;
+  --radius: 0.75rem;
+}
+
+[data-template="classic-clinic"] {
+  --accent: #0d9488;
+  --accent-dark: #0f766e;
+  --accent-soft: #f0fdfa;
+  --surface: #ffffff;
+}
+
+[data-template="specialist-editorial"] {
+  --accent: #047857;
+  --accent-dark: #065f46;
+  --accent-soft: #ecfdf5;
+  --surface: #fdfdfc;
+}
+
+[data-template="modern-telehealth"] {
+  --accent: #0e7490;
+  --accent-dark: #155e75;
+  --accent-soft: #ecfeff;
+  --surface: #ffffff;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-hairline: var(--hairline);
+  --color-accent: var(--accent);
+  --color-accent-dark: var(--accent-dark);
+  --color-accent-soft: var(--accent-soft);
+  --color-amber-note: var(--amber-bg);
+  --font-sans: var(--font-plus-jakarta), var(--font-hind-siliguri), system-ui, sans-serif;
+  --font-editorial: var(--font-newsreader), Georgia, serif;
+  --font-bengali: var(--font-hind-siliguri), var(--font-plus-jakarta), sans-serif;
+  --radius-lg: var(--radius);
+}
+
+* {
+  border-color: var(--hairline);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #ccfbf1;
+  color: #0f172a;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prevent any stray long URL or unbroken string from causing mobile horizontal overflow. */
+.prose-clinical {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
