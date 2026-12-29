@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SiteContent } from "@/lib/schema";
 import type { EditorInitialState } from "@/store/editorStore";
 
@@ -5,8 +6,10 @@ export type ViewportMode = "desktop" | "mobile";
 
 export interface EditorWorkspaceProps {
   initial: EditorInitialState;
-  /** Step 4 will supply a real persistence callback; Step 3 uses a local stub. */
+  /** Real persistence callback; omitted falls back to the local Step 3 stub. */
   onSaveDraft?: (draft: SiteContent) => Promise<string | void>;
-  /** Step 4 will supply a real publish callback; Step 3 disables the action. */
+  /** Real publish callback; omitted shows the Step 4 placeholder notice. */
   onPublish?: (draft: SiteContent) => Promise<void>;
+  /** Optional signed image-upload slot rendered in the hero inspector. */
+  renderImageUpload?: (onUploaded: (url: string) => void) => ReactNode;
 }

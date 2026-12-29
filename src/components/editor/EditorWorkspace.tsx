@@ -12,7 +12,12 @@ import { SectionInspector } from "./SectionInspector";
 import { SectionLibrary } from "./SectionLibrary";
 import type { EditorWorkspaceProps, ViewportMode } from "./types";
 
-export function EditorWorkspace({ initial, onSaveDraft, onPublish }: EditorWorkspaceProps) {
+export function EditorWorkspace({
+  initial,
+  onSaveDraft,
+  onPublish,
+  renderImageUpload,
+}: EditorWorkspaceProps) {
   const hydrate = useEditorStore((s) => s.hydrate);
   const draft = useEditorStore((s) => s.draft);
   const setSaveStatus = useEditorStore((s) => s.setSaveStatus);
@@ -117,7 +122,10 @@ export function EditorWorkspace({ initial, onSaveDraft, onPublish }: EditorWorks
           {mobilePanel === "library" ? (
             <SectionLibrary />
           ) : (
-            <SectionInspector onClose={() => setMobilePanel(null)} />
+            <SectionInspector
+              onClose={() => setMobilePanel(null)}
+              renderImageUpload={renderImageUpload}
+            />
           )}
         </div>
       )}
@@ -132,7 +140,7 @@ export function EditorWorkspace({ initial, onSaveDraft, onPublish }: EditorWorks
         </main>
 
         <aside className="hidden w-80 shrink-0 border-l border-hairline bg-surface xl:block" aria-label="Section inspector">
-          <SectionInspector />
+          <SectionInspector renderImageUpload={renderImageUpload} />
         </aside>
       </div>
 

@@ -28,9 +28,10 @@ import { useEditorStore } from "@/store/editorStore";
 interface SectionInspectorProps {
   onClose?: () => void;
   className?: string;
+  renderImageUpload?: (onUploaded: (url: string) => void) => ReactNode;
 }
 
-export function SectionInspector({ onClose, className }: SectionInspectorProps) {
+export function SectionInspector({ onClose, className, renderImageUpload }: SectionInspectorProps) {
   const section = useEditorStore((s) =>
     s.draft.sections.find((item) => item.id === s.selectedSectionId),
   );
@@ -98,7 +99,9 @@ export function SectionInspector({ onClose, className }: SectionInspectorProps) 
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-        {section.type === "hero" && <HeroInspector section={section} />}
+        {section.type === "hero" && (
+          <HeroInspector section={section} renderImageUpload={renderImageUpload} />
+        )}
         {section.type === "about" && <AboutInspector section={section} />}
         {section.type === "chamber" && <ChamberInspector section={section} />}
         {section.type === "services" && <ServicesInspector section={section} />}
@@ -248,10 +251,12 @@ function ImageUrlField({
   id,
   value,
   onChange,
+  renderUpload,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  renderUpload?: (onUploaded: (url: string) => void) => ReactNode;
 }) {
   const parsed = optionalImageUrlSchema.safeParse(value);
   const error = parsed.success ? null : (parsed.error.issues[0]?.message ?? "Invalid image URL");
@@ -262,13 +267,16 @@ function ImageUrlField({
       error={error}
       hint="Use a Cloudinary https URL, or leave empty for a monogram."
     >
-      <Input
-        id={id}
-        value={value}
-        placeholder="https://res.cloudinary.com/…"
-        aria-invalid={Boolean(error)}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="space-y-2">
+        <Input
+          id={id}
+          value={value}
+          placeholder="https://res.cloudinary.com/…"
+          aria-invalid={Boolean(error)}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {renderUpload?.(onChange)}
+      </div>
     </Field>
   );
 }
@@ -451,7 +459,13 @@ function RepeatableItems<T extends object>({
 
 /* ---------- Per-section typed editors ---------- */
 
-function HeroInspector({ section }: { section: HeroSection }) {
+function HeroInspector({
+  section,
+  renderImageUpload,
+}: {
+  section: HeroSection;
+  renderImageUpload?: (onUploaded: (url: string) => void) => ReactNode;
+}) {
   const update = useEditorStore((s) => s.updateSectionData);
   const set = (patch: Partial<HeroSection["data"]>) => update<"hero">(section.id, patch);
   const d = section.data;
@@ -464,7 +478,12 @@ function HeroInspector({ section }: { section: HeroSection }) {
       <TextField id="hero-bmdc" label="BMDC registration number" value={d.bmdcNumber} onChange={(bmdcNumber) => set({ bmdcNumber })} maxLength={60} tabular />
       <TextAreaField id="hero-tagline" label="Tagline" value={d.tagline} onChange={(tagline) => set({ tagline })} rows={2} maxLength={240} />
       <TextAreaField id="hero-bio" label="Short bio" value={d.bio} onChange={(bio) => set({ bio })} rows={4} maxLength={600} />
-      <ImageUrlField id="hero-photo" value={d.photoUrl} onChange={(photoUrl) => set({ photoUrl })} />
+      <ImageUrlField
+        id="hero-photo"
+        value={d.photoUrl}
+        onChange={(photoUrl) => set({ photoUrl })}
+        renderUpload={renderImageUpload}
+      />
       <TextField id="hero-location" label="Location" value={d.location} onChange={(location) => set({ location })} maxLength={140} />
       <LanguageField value={d.languages} onChange={(languages) => set({ languages })} />
       <Separator />

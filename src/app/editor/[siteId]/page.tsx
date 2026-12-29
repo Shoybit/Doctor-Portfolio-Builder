@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { SignInGate } from "@/components/auth/SignInGate";
+import { EditorShell } from "@/components/editor/EditorShell";
 import { EditorWorkspace } from "@/components/editor/EditorWorkspace";
+import { getServerSession } from "@/lib/auth";
 import { TEMPLATE_IDS, type TemplateId } from "@/lib/schema";
+import { getOwnedSite, toSiteDTO } from "@/lib/site-service";
 import { getTemplateContent } from "@/lib/templates";
 
 export const metadata: Metadata = {
@@ -18,25 +23,52 @@ function isTemplateId(value: unknown): value is TemplateId {
 }
 
 /**
- * Step 3 route shell: loads a starter preset from ?template= until the
- * ownership-guarded MongoDB read is wired in Step 4.
+ * Persisted MongoDB site scoped to ownerId. The `/editor/starter` path remains a
+ * local, unauthenticated preset preview for trying the editor before sign-in.
  */
 export default async function EditorPage({ params, searchParams }: EditorPageProps) {
   const [{ siteId }, query] = await Promise.all([params, searchParams]);
-  const rawTemplate = Array.isArray(query.template) ? query.template[0] : query.template;
-  const templateId: TemplateId = isTemplateId(rawTemplate) ? rawTemplate : "classic-clinic";
 
-  const safeSiteId = /^[a-zA-Z0-9_-]{1,64}$/.test(siteId) ? siteId : "starter";
-  const draft = getTemplateContent(templateId);
+  if (siteId === "starter") {
+    const rawTemplate = Array.isArray(query.template) ? query.template[0] : query.template;
+    const templateId: TemplateId = isTemplateId(rawTemplate) ? rawTemplate : "classic-clinic";
+    const draft = getTemplateContent(templateId);
+    return (
+      <EditorWorkspace
+        initial={{
+          siteId,
+          slug: draft.slug,
+          previewToken: `starter-${templateId}`,
+          draft,
+          lastSavedAt: null,
+        }}
+      />
+    );
+  }
 
+  const session = await getServerSession();
+  if (!session) {
+    return (
+      <SignInGate
+        title="Sign in to open your editor"
+        callbackURL={`/editor/${siteId}`}
+      />
+    );
+  }
+
+  const site = await getOwnedSite(siteId, session.user.id);
+  if (!site) notFound();
+
+  const dto = toSiteDTO(site);
   return (
-    <EditorWorkspace
+    <EditorShell
+      siteId={dto.id}
       initial={{
-        siteId: safeSiteId,
-        slug: draft.slug,
-        previewToken: `starter-${safeSiteId}`,
-        draft,
-        lastSavedAt: null,
+        siteId: dto.id,
+        slug: dto.slug,
+        previewToken: dto.previewToken,
+        draft: dto.draft,
+        lastSavedAt: dto.draftUpdatedAt,
       }}
     />
   );
