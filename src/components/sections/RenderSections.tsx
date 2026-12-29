@@ -1,15 +1,20 @@
 import type { ReactNode } from "react";
-import type { Section, TemplateId } from "@/lib/schema";
+import {
+  DEFAULT_PAGE_STYLE,
+  type Section,
+  type TemplateId,
+} from "@/lib/schema";
 import { Hero } from "./Hero";
 import { About } from "./About";
 import { Chamber } from "./Chamber";
 import { Services } from "./Services";
 import { Contact } from "./Contact";
+import { CanvasStage } from "./CanvasStage";
 import type { RenderSectionsProps } from "./types";
 
 /**
- * Single source of truth for section visuals: used identically by the editor
- * canvas, the private draft preview and the public /p/[slug] portfolio.
+ * Single source of truth for portfolio visuals across editor, preview and /p/[slug].
+ * Supports both the legacy `sections` list and the free-form `canvas` mode.
  */
 export function renderSectionContent(section: Section, templateId: TemplateId): ReactNode {
   switch (section.type) {
@@ -27,11 +32,35 @@ export function renderSectionContent(section: Section, templateId: TemplateId): 
 }
 
 export function RenderSections({
-  sections,
+  mode = "sections",
+  sections = [],
+  pageStyle = DEFAULT_PAGE_STYLE,
+  elements = [],
   templateId,
+  canvasViewport,
+  canvasMeasuredWidth,
   renderItem,
+  renderCanvasItem,
+  canvasLayoutOverrides,
+  onCanvasBackgroundClick,
   className,
 }: RenderSectionsProps) {
+  if (mode === "canvas") {
+    return (
+      <div data-template={templateId} className={className}>
+        <CanvasStage
+          elements={elements}
+          pageStyle={pageStyle}
+          forcedViewport={canvasViewport}
+          measuredWidth={canvasMeasuredWidth}
+          renderItem={renderCanvasItem}
+          layoutOverrides={canvasLayoutOverrides}
+          onBackgroundClick={onCanvasBackgroundClick}
+        />
+      </div>
+    );
+  }
+
   const visible = sections.filter((section) => section.enabled);
 
   return (

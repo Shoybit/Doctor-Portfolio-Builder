@@ -32,7 +32,13 @@ export default async function PublicPortfolioPage({ params }: PublicPortfolioPro
 
   return (
     <div className="min-h-screen bg-canvas">
-      <RenderSections sections={published.sections} templateId={published.templateId} />
+      <RenderSections
+        mode={published.mode}
+        templateId={published.templateId}
+        sections={published.sections}
+        pageStyle={published.pageStyle}
+        elements={published.elements}
+      />
       <footer className="border-t border-hairline bg-canvas px-5 py-6 text-center text-[12px] text-ink-subtle">
         Composed with{" "}
         <Link href="/" className="font-medium text-accent-dark hover:underline">

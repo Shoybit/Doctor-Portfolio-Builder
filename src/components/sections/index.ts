@@ -5,4 +5,6 @@ export { Services } from "./Services";
 export { Contact } from "./Contact";
 export { RenderSections, renderSectionContent } from "./RenderSections";
 export { SectionShell } from "./SectionShell";
+export { CanvasStage, getPageBackgroundStyle, canvasStageHeight } from "./CanvasStage";
+export { CanvasElementView } from "./CanvasElementView";
 export type { SectionViewProps, RenderSectionsProps } from "./types";

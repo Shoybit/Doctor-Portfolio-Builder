@@ -32,7 +32,13 @@ export default async function PreviewPage({ params }: PreviewPageProps) {
         <LockKeyhole className="h-3.5 w-3.5 shrink-0" aria-hidden />
         <span>Private draft preview · noindex, nofollow · not visible to patients</span>
       </div>
-      <RenderSections sections={dto.draft.sections} templateId={dto.draft.templateId} />
+      <RenderSections
+        mode={dto.draft.mode}
+        templateId={dto.draft.templateId}
+        sections={dto.draft.sections}
+        pageStyle={dto.draft.pageStyle}
+        elements={dto.draft.elements}
+      />
     </div>
   );
 }
