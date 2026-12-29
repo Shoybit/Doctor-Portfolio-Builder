@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { EditorMode } from "@/lib/schema";
 import { cn, formatDate } from "@/lib/utils";
 import { selectFutureCount, selectPastCount, useEditorStore } from "@/store/editorStore";
 import type { ViewportMode } from "./types";
@@ -25,6 +26,8 @@ import type { ViewportMode } from "./types";
 interface EditorTopBarProps {
   viewport: ViewportMode;
   onViewportChange: (mode: ViewportMode) => void;
+  editorMode?: EditorMode;
+  onModeChange?: (mode: EditorMode) => void;
   onSave: () => void;
   onPublish: () => void;
   onUndoRedoNotice: (message: string) => void;
@@ -33,6 +36,8 @@ interface EditorTopBarProps {
 export function EditorTopBar({
   viewport,
   onViewportChange,
+  editorMode = "sections",
+  onModeChange,
   onSave,
   onPublish,
   onUndoRedoNotice,
@@ -137,6 +142,35 @@ export function EditorTopBar({
               <Redo2 className="h-4 w-4" aria-hidden />
             </Button>
           </div>
+
+          {onModeChange && (
+            <div
+              className="hidden items-center rounded-lg border border-hairline bg-canvas p-0.5 md:flex"
+              role="group"
+              aria-label="Editor mode"
+            >
+              <Button
+                type="button"
+                variant={editorMode === "sections" ? "subtle" : "ghost"}
+                size="sm"
+                className="h-8 px-2.5 text-[12px]"
+                aria-pressed={editorMode === "sections"}
+                onClick={() => onModeChange("sections")}
+              >
+                Sections
+              </Button>
+              <Button
+                type="button"
+                variant={editorMode === "canvas" ? "subtle" : "ghost"}
+                size="sm"
+                className="h-8 px-2.5 text-[12px]"
+                aria-pressed={editorMode === "canvas"}
+                onClick={() => onModeChange("canvas")}
+              >
+                Free-form
+              </Button>
+            </div>
+          )}
 
           <div className="hidden items-center rounded-lg border border-hairline bg-canvas p-0.5 lg:flex" role="group" aria-label="Preview width">
             <Button

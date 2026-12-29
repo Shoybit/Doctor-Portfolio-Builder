@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Layers3, SlidersHorizontal } from "lucide-react";
+import { Layers3, LayoutTemplate, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { SiteContentSchema } from "@/lib/schema";
+import { SiteContentSchema, type EditorMode } from "@/lib/schema";
 import { useEditorStore } from "@/store/editorStore";
+import { CanvasAddBar } from "./CanvasAddBar";
 import { EditorCanvas } from "./EditorCanvas";
 import { EditorTopBar } from "./EditorTopBar";
+import { ElementInspector } from "./ElementInspector";
+import { FreeformCanvas } from "./FreeformCanvas";
+import { PageStylePanel } from "./PageStylePanel";
 import { SectionInspector } from "./SectionInspector";
 import { SectionLibrary } from "./SectionLibrary";
 import type { EditorWorkspaceProps, ViewportMode } from "./types";
@@ -20,11 +24,12 @@ export function EditorWorkspace({
 }: EditorWorkspaceProps) {
   const hydrate = useEditorStore((s) => s.hydrate);
   const draft = useEditorStore((s) => s.draft);
+  const setEditorMode = useEditorStore((s) => s.setEditorMode);
   const setSaveStatus = useEditorStore((s) => s.setSaveStatus);
   const markSaved = useEditorStore((s) => s.markSaved);
 
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
-  const [mobilePanel, setMobilePanel] = useState<"library" | "inspector" | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<"primary" | "secondary" | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
 
   useEffect(() => {
@@ -53,7 +58,6 @@ export function EditorWorkspace({
         const result = await onSaveDraft(parsed.data);
         if (typeof result === "string") savedAt = result;
       } else {
-        // Step 3 stub: local-only save until Step 4 wires the ownership-guarded PATCH API.
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
       markSaved(snapshot, savedAt);
@@ -74,14 +78,31 @@ export function EditorWorkspace({
       }
       return;
     }
-    announce("Publishing will be enabled once authentication and the publish API are wired in Step 4");
+    announce("Publishing will be enabled once authentication and the publish API are wired");
   }, [announce, onPublish]);
+
+  const handleModeChange = useCallback(
+    (mode: EditorMode) => {
+      setEditorMode(mode);
+      announce(
+        mode === "canvas"
+          ? "Switched to free-form canvas"
+          : "Switched to section-list editor",
+      );
+    },
+    [announce, setEditorMode],
+  );
+
+  const isCanvas = draft.mode === "canvas";
+  const canvasViewport = viewport === "mobile" ? "mobile" : "desktop";
 
   return (
     <div className="flex min-h-screen w-full flex-col overflow-x-hidden bg-canvas">
       <EditorTopBar
         viewport={viewport}
         onViewportChange={setViewport}
+        editorMode={draft.mode}
+        onModeChange={handleModeChange}
         onSave={handleSave}
         onPublish={handlePublish}
         onUndoRedoNotice={announce}
@@ -95,31 +116,46 @@ export function EditorWorkspace({
       <div className="flex items-center gap-2 border-b border-hairline bg-surface px-3 py-2 xl:hidden">
         <Button
           type="button"
-          variant={mobilePanel === "library" ? "subtle" : "outline"}
+          variant={mobilePanel === "primary" ? "subtle" : "outline"}
           size="sm"
           className="min-w-0 flex-1"
-          aria-expanded={mobilePanel === "library"}
-          onClick={() => setMobilePanel((current) => (current === "library" ? null : "library"))}
+          aria-expanded={mobilePanel === "primary"}
+          onClick={() => setMobilePanel((current) => (current === "primary" ? null : "primary"))}
         >
           <Layers3 className="h-4 w-4" aria-hidden />
-          Sections
+          {isCanvas ? "Add / Element" : "Sections"}
         </Button>
         <Button
           type="button"
-          variant={mobilePanel === "inspector" ? "subtle" : "outline"}
+          variant={mobilePanel === "secondary" ? "subtle" : "outline"}
           size="sm"
           className="min-w-0 flex-1"
-          aria-expanded={mobilePanel === "inspector"}
-          onClick={() => setMobilePanel((current) => (current === "inspector" ? null : "inspector"))}
+          aria-expanded={mobilePanel === "secondary"}
+          onClick={() => setMobilePanel((current) => (current === "secondary" ? null : "secondary"))}
         >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden />
-          Inspector
+          {isCanvas ? <LayoutTemplate className="h-4 w-4" aria-hidden /> : <SlidersHorizontal className="h-4 w-4" aria-hidden />}
+          {isCanvas ? "Page Style" : "Inspector"}
         </Button>
       </div>
 
       {mobilePanel && (
         <div className="max-h-[60vh] overflow-y-auto border-b border-hairline bg-surface xl:hidden">
-          {mobilePanel === "library" ? (
+          {isCanvas ? (
+            mobilePanel === "primary" ? (
+              <div>
+                <CanvasAddBar onNotice={announce} renderImageUpload={renderImageUpload} />
+                <div className="border-t border-hairline">
+                  <ElementInspector
+                    viewport={canvasViewport}
+                    renderImageUpload={renderImageUpload}
+                    onClose={() => setMobilePanel(null)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <PageStylePanel onNotice={announce} renderImageUpload={renderImageUpload} />
+            )
+          ) : mobilePanel === "primary" ? (
             <SectionLibrary />
           ) : (
             <SectionInspector
@@ -131,20 +167,46 @@ export function EditorWorkspace({
       )}
 
       <div className="flex min-h-0 w-full flex-1 items-stretch">
-        <aside className="hidden w-64 shrink-0 border-r border-hairline bg-surface xl:block" aria-label="Section library">
-          <SectionLibrary />
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-hairline bg-surface xl:flex" aria-label={isCanvas ? "Add elements and element inspector" : "Section library"}>
+          {isCanvas ? (
+            <>
+              <div className="max-h-[45%] overflow-y-auto border-b border-hairline">
+                <CanvasAddBar onNotice={announce} renderImageUpload={renderImageUpload} />
+              </div>
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <ElementInspector
+                  viewport={canvasViewport}
+                  renderImageUpload={renderImageUpload}
+                />
+              </div>
+            </>
+          ) : (
+            <SectionLibrary />
+          )}
         </aside>
 
         <main className="min-w-0 flex-1" aria-label="Portfolio canvas">
-          <EditorCanvas viewport={viewport} onDragNotice={announce} />
+          {isCanvas ? (
+            <FreeformCanvas viewport={canvasViewport} onNotice={announce} />
+          ) : (
+            <EditorCanvas viewport={viewport} onDragNotice={announce} />
+          )}
         </main>
 
-        <aside className="hidden w-80 shrink-0 border-l border-hairline bg-surface xl:block" aria-label="Section inspector">
-          <SectionInspector renderImageUpload={renderImageUpload} />
+        <aside className="hidden w-80 shrink-0 border-l border-hairline bg-surface xl:block" aria-label={isCanvas ? "Page design" : "Section inspector"}>
+          {isCanvas ? (
+            <PageStylePanel onNotice={announce} renderImageUpload={renderImageUpload} />
+          ) : (
+            <SectionInspector renderImageUpload={renderImageUpload} />
+          )}
         </aside>
       </div>
 
-      <span className="sr-only">{draft.sections.length} sections in draft</span>
+      <span className="sr-only">
+        {isCanvas
+          ? `${draft.elements.length} canvas elements in draft`
+          : `${draft.sections.length} sections in draft`}
+      </span>
     </div>
   );
 }
