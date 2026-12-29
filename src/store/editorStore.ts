@@ -2,11 +2,27 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import {
+  DEFAULT_PAGE_STYLE,
+  type EditorMode,
+  type PageStyle,
   type Section,
   type SectionData,
   type SectionType,
   type SiteContent,
   type TemplateId,
+} from "@/lib/schema";
+import {
+  autoLayoutMobile,
+  createCanvasFromContent,
+  createDefaultCanvasElement,
+  createElementId,
+} from "@/lib/canvas-factory";
+import type {
+  CanvasElement,
+  CanvasElementData,
+  CanvasElementType,
+  CanvasViewport,
+  ElementLayout,
 } from "@/lib/schema";
 import { sanitizeContent } from "@/lib/safety";
 import { createDefaultSection, createSectionId } from "@/lib/section-factory";
@@ -27,10 +43,12 @@ export interface EditorState {
   slug: string;
   previewToken: string;
   templateId: TemplateId;
+  editorMode: EditorMode;
   draft: SiteContent;
   /** Snapshot of the last persisted draft, used to derive `isDirty` (including after undo/redo). */
   savedDraft: SiteContent;
   selectedSectionId: string | null;
+  selectedElementId: string | null;
   isDirty: boolean;
   saveStatus: SaveStatus;
   lastSavedAt: string | null;
@@ -38,6 +56,30 @@ export interface EditorState {
 
   hydrate: (initial: EditorInitialState) => void;
   setDraft: (draft: SiteContent) => void;
+  setEditorMode: (mode: EditorMode) => void;
+  updatePageStyle: (patch: Partial<PageStyle>) => void;
+  addCanvasElement: (type: CanvasElementType) => string | null;
+  updateCanvasElement: <T extends CanvasElementType>(
+    elementId: string,
+    patch: {
+      name?: string;
+      style?: Partial<CanvasElement["style"]>;
+      content?: Partial<CanvasElementData<T>>;
+    },
+  ) => void;
+  /** Dynamic/inline content patch (validated by SiteContentSchema before save/publish). */
+  updateCanvasElementContent: (elementId: string, patch: Record<string, unknown>) => void;
+  moveResizeElement: (
+    elementId: string,
+    viewport: CanvasViewport,
+    patch: Partial<ElementLayout>,
+  ) => void;
+  bringForward: (elementId: string) => void;
+  sendBackward: (elementId: string) => void;
+  duplicateCanvasElement: (elementId: string) => string | null;
+  deleteCanvasElement: (elementId: string) => void;
+  selectElement: (elementId: string | null) => void;
+  autoLayoutMobileFromDesktop: () => void;
   addSection: (type: SectionType, atIndex?: number) => string;
   removeSection: (sectionId: string) => void;
   duplicateSection: (sectionId: string) => string | null;
@@ -81,12 +123,15 @@ function isSameContent(a: SiteContent, b: SiteContent): boolean {
 }
 
 const EMPTY_DRAFT: SiteContent = {
+  mode: "sections",
   templateId: "classic-clinic",
   slug: "new-site",
   title: "Untitled Portfolio",
   seoTitle: "",
   seoDescription: "",
   sections: [],
+  pageStyle: DEFAULT_PAGE_STYLE,
+  elements: [],
 };
 
 export const useEditorStore = create<EditorState>()(
@@ -99,6 +144,7 @@ export const useEditorStore = create<EditorState>()(
         return {
           draft: clean,
           templateId: clean.templateId,
+          editorMode: clean.mode,
           slug: clean.slug,
           isDirty: !isSameContent(clean, state.savedDraft),
           saveStatus: state.saveStatus === "error" ? "idle" : state.saveStatus,
@@ -111,9 +157,11 @@ export const useEditorStore = create<EditorState>()(
         slug: EMPTY_DRAFT.slug,
         previewToken: "",
         templateId: EMPTY_DRAFT.templateId,
+        editorMode: EMPTY_DRAFT.mode,
         draft: EMPTY_DRAFT,
         savedDraft: EMPTY_DRAFT,
         selectedSectionId: null,
+        selectedElementId: null,
         isDirty: false,
         saveStatus: "idle",
         lastSavedAt: null,
@@ -127,9 +175,11 @@ export const useEditorStore = create<EditorState>()(
             slug: initial.slug,
             previewToken: initial.previewToken,
             templateId: clean.templateId,
+            editorMode: clean.mode,
             draft: clean,
             savedDraft: clean,
             selectedSectionId: clean.sections[0]?.id ?? null,
+            selectedElementId: clean.elements[0]?.id ?? null,
             isDirty: false,
             saveStatus: "idle",
             lastSavedAt: initial.lastSavedAt ?? null,
@@ -139,6 +189,209 @@ export const useEditorStore = create<EditorState>()(
         },
 
         setDraft: (draft) => set(commitDraft(draft)),
+
+        setEditorMode: (mode) => {
+          const state = get();
+          if (mode === state.draft.mode) return;
+          if (mode === "sections") {
+            set(commitDraft({ ...state.draft, mode }, { selectedElementId: null }));
+            return;
+          }
+          // Upgrade to free-form canvas, seeding from existing sections the first time.
+          const seeded =
+            state.draft.elements.length > 0
+              ? state.draft.elements
+              : createCanvasFromContent(state.draft).elements;
+          const pageStyle =
+            state.draft.elements.length > 0
+              ? state.draft.pageStyle
+              : createCanvasFromContent(state.draft).pageStyle;
+          set(
+            commitDraft(
+              { ...state.draft, mode, elements: seeded, pageStyle },
+              { selectedElementId: seeded[0]?.id ?? null },
+            ),
+          );
+        },
+
+        updatePageStyle: (patch) =>
+          set(commitDraft({ ...get().draft, pageStyle: { ...get().draft.pageStyle, ...patch } })),
+
+        addCanvasElement: (type) => {
+          const state = get();
+          if (state.draft.elements.length >= 60) return null;
+          const element = createDefaultCanvasElement(type, state.draft.elements);
+          set(
+            commitDraft(
+              { ...state.draft, elements: [...state.draft.elements, element] },
+              { selectedElementId: element.id },
+            ),
+          );
+          return element.id;
+        },
+
+        updateCanvasElement: (elementId, patch) => {
+          const state = get();
+          const elements = state.draft.elements.map((element) => {
+            if (element.id !== elementId) return element;
+            const nextStyle = patch.style ? { ...element.style, ...patch.style } : element.style;
+            const nextContent = patch.content
+              ? ({ ...element.content, ...patch.content } as CanvasElement["content"])
+              : element.content;
+            return {
+              ...element,
+              name: patch.name ?? element.name,
+              style: nextStyle,
+              content: nextContent,
+            } as CanvasElement;
+          });
+          set(commitDraft({ ...state.draft, elements }));
+        },
+
+        updateCanvasElementContent: (elementId, patch) => {
+          const state = get();
+          const elements = state.draft.elements.map((element) =>
+            element.id === elementId
+              ? ({ ...element, content: { ...element.content, ...patch } } as CanvasElement)
+              : element,
+          );
+          set(commitDraft({ ...state.draft, elements }));
+        },
+
+        moveResizeElement: (elementId, viewport, patch) => {
+          const state = get();
+          const elements = state.draft.elements.map((element) => {
+            if (element.id !== elementId) return element;
+            const current = element.layout[viewport];
+            const nextLayout: ElementLayout = {
+              x: Math.max(0, Math.round(patch.x ?? current.x)),
+              y: Math.max(0, Math.round(patch.y ?? current.y)),
+              width: Math.max(24, Math.round(patch.width ?? current.width)),
+              height: Math.max(24, Math.round(patch.height ?? current.height)),
+              zIndex: Math.max(0, Math.min(200, Math.round(patch.zIndex ?? current.zIndex))),
+              hidden: patch.hidden ?? current.hidden,
+              locked: patch.locked ?? current.locked,
+            };
+            return {
+              ...element,
+              layout: { ...element.layout, [viewport]: nextLayout },
+            };
+          });
+          set(commitDraft({ ...state.draft, elements }));
+        },
+
+        bringForward: (elementId) => {
+          const state = get();
+          const zValues = [...new Set(state.draft.elements.map((el) => el.layout.desktop.zIndex))].sort(
+            (a, b) => a - b,
+          );
+          const target = state.draft.elements.find((el) => el.id === elementId);
+          if (!target) return;
+          const index = zValues.indexOf(target.layout.desktop.zIndex);
+          const nextZ = zValues[index + 1];
+          if (nextZ === undefined) return;
+          set(
+            commitDraft({
+              ...state.draft,
+              elements: state.draft.elements.map((el) =>
+                el.id === elementId
+                  ? {
+                      ...el,
+                      layout: {
+                        desktop: { ...el.layout.desktop, zIndex: nextZ },
+                        mobile: { ...el.layout.mobile, zIndex: nextZ },
+                      },
+                    }
+                  : el,
+              ),
+            }),
+          );
+        },
+
+        sendBackward: (elementId) => {
+          const state = get();
+          const zValues = [...new Set(state.draft.elements.map((el) => el.layout.desktop.zIndex))].sort(
+            (a, b) => a - b,
+          );
+          const target = state.draft.elements.find((el) => el.id === elementId);
+          if (!target) return;
+          const index = zValues.indexOf(target.layout.desktop.zIndex);
+          const nextZ = zValues[index - 1];
+          if (nextZ === undefined) return;
+          set(
+            commitDraft({
+              ...state.draft,
+              elements: state.draft.elements.map((el) =>
+                el.id === elementId
+                  ? {
+                      ...el,
+                      layout: {
+                        desktop: { ...el.layout.desktop, zIndex: nextZ },
+                        mobile: { ...el.layout.mobile, zIndex: nextZ },
+                      },
+                    }
+                  : el,
+              ),
+            }),
+          );
+        },
+
+        duplicateCanvasElement: (elementId) => {
+          const state = get();
+          if (state.draft.elements.length >= 60) return null;
+          const index = state.draft.elements.findIndex((el) => el.id === elementId);
+          if (index === -1) return null;
+          const maxZ = state.draft.elements.reduce(
+            (max, el) => Math.max(max, el.layout.desktop.zIndex, el.layout.mobile.zIndex),
+            0,
+          );
+          const copy: CanvasElement = structuredClone(state.draft.elements[index]);
+          copy.id = createElementId(copy.type);
+          copy.layout.desktop = {
+            ...copy.layout.desktop,
+            x: copy.layout.desktop.x + 24,
+            y: copy.layout.desktop.y + 24,
+            zIndex: maxZ + 1,
+          };
+          copy.layout.mobile = {
+            ...copy.layout.mobile,
+            x: Math.min(copy.layout.mobile.x + 12, 340),
+            y: copy.layout.mobile.y + 24,
+            zIndex: maxZ + 1,
+          };
+          const elements = [...state.draft.elements];
+          elements.splice(index + 1, 0, copy);
+          set(commitDraft({ ...state.draft, elements }, { selectedElementId: copy.id }));
+          return copy.id;
+        },
+
+        deleteCanvasElement: (elementId) => {
+          const state = get();
+          const elements = state.draft.elements.filter((el) => el.id !== elementId);
+          set(
+            commitDraft(
+              { ...state.draft, elements },
+              {
+                selectedElementId:
+                  state.selectedElementId === elementId
+                    ? (elements[0]?.id ?? null)
+                    : state.selectedElementId,
+              },
+            ),
+          );
+        },
+
+        selectElement: (elementId) => set({ selectedElementId: elementId }),
+
+        autoLayoutMobileFromDesktop: () => {
+          const state = get();
+          set(
+            commitDraft({
+              ...state.draft,
+              elements: autoLayoutMobile(state.draft.elements),
+            }),
+          );
+        },
 
         addSection: (type, atIndex) => {
           const section = createDefaultSection(type);
