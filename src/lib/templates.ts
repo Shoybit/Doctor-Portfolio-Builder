@@ -1,4 +1,7 @@
-import type { SiteContent, TemplateId } from "@/lib/schema";
+import { normalizeSiteContent, type SiteContent, type TemplateId } from "@/lib/schema";
+
+/** Presets use the legacy section shape and are normalized to the hybrid SiteContent on load. */
+type LegacyPreset = Omit<SiteContent, "mode" | "pageStyle" | "elements">;
 
 export interface TemplateMeta {
   id: TemplateId;
@@ -43,7 +46,7 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
   },
 ] as const;
 
-const CLASSIC_CLINIC: SiteContent = {
+const CLASSIC_CLINIC: LegacyPreset = {
   templateId: "classic-clinic",
   slug: "dr-farhana-rahman",
   title: "Dr. Farhana Rahman — Internal Medicine",
@@ -153,7 +156,7 @@ const CLASSIC_CLINIC: SiteContent = {
   ],
 };
 
-const SPECIALIST_EDITORIAL: SiteContent = {
+const SPECIALIST_EDITORIAL: LegacyPreset = {
   templateId: "specialist-editorial",
   slug: "dr-arif-mahmud",
   title: "Dr. Arif Mahmud — Cardiology",
@@ -254,7 +257,7 @@ const SPECIALIST_EDITORIAL: SiteContent = {
   ],
 };
 
-const MODERN_TELEHEALTH: SiteContent = {
+const MODERN_TELEHEALTH: LegacyPreset = {
   templateId: "modern-telehealth",
   slug: "dr-nusrat-jahan",
   title: "Dr. Nusrat Jahan — Pediatrics & Online Care",
@@ -364,14 +367,14 @@ const MODERN_TELEHEALTH: SiteContent = {
   ],
 };
 
-const PRESETS: Record<TemplateId, SiteContent> = {
+const PRESETS: Record<TemplateId, LegacyPreset> = {
   "classic-clinic": CLASSIC_CLINIC,
   "specialist-editorial": SPECIALIST_EDITORIAL,
   "modern-telehealth": MODERN_TELEHEALTH,
 };
 
 export function getTemplateContent(templateId: TemplateId): SiteContent {
-  return structuredClone(PRESETS[templateId]);
+  return normalizeSiteContent(structuredClone(PRESETS[templateId]));
 }
 
 export function createSiteContent(

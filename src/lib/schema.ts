@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { isSafeHref, sanitizeText } from "@/lib/safety";
+import { isSafeAnchor, isSafeHref, sanitizeText } from "@/lib/safety";
 
-export { isSafeHref, safeHref, telHref, sanitizeText, sanitizeContent, SAFE_PROTOCOLS } from "@/lib/safety";
+export { isSafeHref, isSafeAnchor, safeHref, telHref, sanitizeText, sanitizeContent, SAFE_PROTOCOLS } from "@/lib/safety";
 
 const text = (max = 400) =>
   z
@@ -20,8 +20,8 @@ const requiredText = (max = 200) =>
 export const safeLinkSchema = z
   .string()
   .max(500)
-  .refine((value) => !value || isSafeHref(value), {
-    message: "Links must start with https://, tel: or mailto:",
+  .refine((value) => !value || isSafeHref(value) || isSafeAnchor(value), {
+    message: "Links must start with https://, tel:, mailto: or #anchor",
   })
   .transform((value) => value.trim());
 
@@ -31,6 +31,25 @@ export const optionalImageUrlSchema = z
   .refine((value) => !value || /^https:\/\//i.test(value), {
     message: "Image URLs must use https://",
   })
+  .transform((value) => value.trim());
+
+/** Canvas images are strictly Cloudinary-hosted https URLs signed via /api/uploads/sign. */
+export const cloudinaryImageUrlSchema = z
+  .string()
+  .max(500)
+  .refine((value) => !value || /^https:\/\/res\.cloudinary\.com\/[^\s]+$/i.test(value), {
+    message: "Image must be a https://res.cloudinary.com/ URL",
+  })
+  .transform((value) => value.trim());
+
+/** Restricts CSS color tokens so untrusted strings cannot inject CSS URLs or declarations. */
+export const colorSchema = z
+  .string()
+  .max(40)
+  .regex(
+    /^(transparent|#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\))$/,
+    "Use a hex, rgb/rgba or transparent color",
+  )
   .transform((value) => value.trim());
 
 export const sectionBase = {
@@ -206,16 +225,227 @@ export const slugSchema = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers and hyphens only")
   .refine((value) => !RESERVED_SLUGS.has(value), "This slug is reserved");
 
-export const SiteContentSchema = z.object({
+/* ---------- Free-form canvas (hybrid mode) ---------- */
+
+export const CANVAS_DESKTOP_WIDTH = 1200;
+export const CANVAS_MOBILE_WIDTH = 375;
+
+export const EditorModeSchema = z.enum(["sections", "canvas"]);
+export type EditorMode = z.infer<typeof EditorModeSchema>;
+
+export const CanvasViewportSchema = z.enum(["desktop", "mobile"]);
+export type CanvasViewport = z.infer<typeof CanvasViewportSchema>;
+
+export const ElementLayoutSchema = z.object({
+  x: z.number().min(0).max(2000),
+  y: z.number().min(0).max(4000),
+  width: z.number().min(24).max(1600),
+  height: z.number().min(24).max(2000),
+  zIndex: z.number().int().min(0).max(200),
+  hidden: z.boolean().default(false),
+  locked: z.boolean().default(false),
+});
+export type ElementLayout = z.infer<typeof ElementLayoutSchema>;
+
+export const ElementStyleSchema = z.object({
+  fill: colorSchema.default("transparent"),
+  textColor: colorSchema.default("#0f172a"),
+  fontSize: z.number().min(10).max(96).default(16),
+  fontWeight: z.enum(["400", "500", "600", "700"]).default("400"),
+  textAlign: z.enum(["left", "center", "right"]).default("left"),
+  borderRadius: z.number().min(0).max(80).default(0),
+  borderColor: colorSchema.default("#e7e5e4"),
+  shadow: z.boolean().default(false),
+  padding: z.number().min(0).max(80).default(0),
+});
+export type ElementStyle = z.infer<typeof ElementStyleSchema>;
+
+export const DEFAULT_ELEMENT_STYLE: ElementStyle = {
+  fill: "transparent",
+  textColor: "#0f172a",
+  fontSize: 16,
+  fontWeight: "400",
+  textAlign: "left",
+  borderRadius: 0,
+  borderColor: "#e7e5e4",
+  shadow: false,
+  padding: 0,
+};
+
+export const PageStyleSchema = z.object({
+  backgroundType: z.enum(["solid", "gradient", "image"]).default("solid"),
+  backgroundColor: colorSchema.default("#fafaf9"),
+  gradientFrom: colorSchema.default("#f0fdfa"),
+  gradientTo: colorSchema.default("#ffffff"),
+  gradientAngle: z.number().min(0).max(360).default(135),
+  backgroundImageUrl: cloudinaryImageUrlSchema.default(""),
+  fontFamily: z.enum(["jakarta", "editorial", "bengali"]).default("jakarta"),
+  accentColor: colorSchema.default("#0d9488"),
+  canvasHeight: z.number().min(600).max(4000).default(1400),
+});
+export type PageStyle = z.infer<typeof PageStyleSchema>;
+
+export const DEFAULT_PAGE_STYLE: PageStyle = {
+  backgroundType: "solid",
+  backgroundColor: "#fafaf9",
+  gradientFrom: "#f0fdfa",
+  gradientTo: "#ffffff",
+  gradientAngle: 135,
+  backgroundImageUrl: "",
+  fontFamily: "jakarta",
+  accentColor: "#0d9488",
+  canvasHeight: 1400,
+};
+
+const canvasElementBase = {
+  id: z.string().regex(/^[a-zA-Z0-9_-]{3,64}$/, "Invalid element id"),
+  name: text(80).default(""),
+  layout: z.object({
+    desktop: ElementLayoutSchema,
+    mobile: ElementLayoutSchema,
+  }),
+  style: ElementStyleSchema.default(DEFAULT_ELEMENT_STYLE),
+};
+
+export const HeadingElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("heading"),
+  content: z.object({
+    text: requiredText(200),
+    level: z.enum(["h1", "h2"]).default("h1"),
+  }),
+});
+
+export const TextElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("text"),
+  content: z.object({ text: text(3000) }),
+});
+
+export const DoctorCardElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("doctor-card"),
+  content: z.object({
+    name: requiredText(120),
+    credentials: text(180),
+    specialty: text(140),
+    bmdcNumber: text(60),
+    bio: text(600),
+    photoUrl: cloudinaryImageUrlSchema,
+    languages: z.array(text(40)).max(8).default([]),
+  }),
+});
+
+export const ImageElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("image"),
+  content: z.object({
+    src: cloudinaryImageUrlSchema,
+    alt: text(160),
+  }),
+});
+
+export const ButtonElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("button"),
+  content: z.object({
+    label: requiredText(80),
+    href: safeLinkSchema,
+  }),
+});
+
+export const ChamberBoxElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("chamber-box"),
+  content: z.object({
+    heading: requiredText(120),
+    address: text(300),
+    days: text(120),
+    hours: text(120),
+    phone: text(50),
+    fee: text(80),
+    note: text(400),
+    mapUrl: safeLinkSchema,
+  }),
+});
+
+export const DividerElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("divider"),
+  content: z.object({}).strict(),
+});
+
+export const CanvasElementSchema = z.discriminatedUnion("type", [
+  HeadingElementSchema,
+  TextElementSchema,
+  DoctorCardElementSchema,
+  ImageElementSchema,
+  ButtonElementSchema,
+  ChamberBoxElementSchema,
+  DividerElementSchema,
+]);
+
+export type CanvasElement = z.infer<typeof CanvasElementSchema>;
+export type CanvasElementType = CanvasElement["type"];
+export type CanvasElementData<T extends CanvasElementType> = Extract<CanvasElement, { type: T }>["content"];
+export type PageFontFamily = PageStyle["fontFamily"];
+
+export const CANVAS_ELEMENT_LABELS: Record<CanvasElementType, string> = {
+  heading: "Heading",
+  text: "Bio Text",
+  "doctor-card": "Name / Role Card",
+  image: "Photo",
+  button: "CTA Button",
+  "chamber-box": "Chamber Schedule",
+  divider: "Divider",
+};
+
+const SiteContentBaseSchema = z.object({
+  // Legacy documents without `mode` cleanly default to the section-list editor.
+  mode: EditorModeSchema.default("sections"),
   templateId: z.enum(TEMPLATE_IDS),
   slug: slugSchema,
   title: requiredText(120),
   seoTitle: text(160),
   seoDescription: text(320),
-  sections: z.array(SectionSchema).min(1, "At least one section is required").max(20),
+  sections: z.array(SectionSchema).max(20).default([]),
+  pageStyle: PageStyleSchema.default(DEFAULT_PAGE_STYLE),
+  elements: z.array(CanvasElementSchema).max(60).default([]),
 });
 
+export const SiteContentSchema = SiteContentBaseSchema.superRefine((value, ctx) => {
+    if (value.mode === "sections" && value.sections.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["sections"],
+        message: "At least one section is required in sections mode",
+      });
+    }
+    if (value.mode === "canvas" && value.elements.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["elements"],
+        message: "Add at least one element in canvas mode",
+      });
+    }
+  });
+
 export type SiteContent = z.infer<typeof SiteContentSchema>;
+
+/** Normalizes legacy docs (no mode/pageStyle/elements) without requiring a DB migration. */
+export function normalizeSiteContent(raw: unknown): SiteContent {
+  const parsed = SiteContentSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  // Fall back to legacy-safe defaults for any malformed optional canvas fields.
+  const fallback = SiteContentSchema.safeParse({
+    ...(typeof raw === "object" && raw !== null ? raw : {}),
+    mode: "sections",
+    pageStyle: DEFAULT_PAGE_STYLE,
+    elements: [],
+  });
+  if (fallback.success) return fallback.data;
+  throw new Error("Stored site content is invalid");
+}
 
 export const CreateSiteSchema = z.object({
   templateId: z.enum(TEMPLATE_IDS).default("classic-clinic"),
@@ -223,7 +453,7 @@ export const CreateSiteSchema = z.object({
   title: requiredText(120).optional(),
 });
 
-export const UpdateDraftSchema = SiteContentSchema.partial({ sections: true, title: true });
+export const UpdateDraftSchema = SiteContentBaseSchema.partial({ sections: true, title: true });
 
 export const PublishSchema = z.object({
   slug: slugSchema.optional(),

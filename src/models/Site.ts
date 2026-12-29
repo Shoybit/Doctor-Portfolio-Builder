@@ -25,7 +25,10 @@ const SiteContentSubSchema = new Schema(
     title: { type: String, required: true },
     seoTitle: { type: String, default: "" },
     seoDescription: { type: String, default: "" },
+    mode: { type: String, enum: ["sections", "canvas"], default: "sections" },
+    pageStyle: { type: Schema.Types.Mixed, default: undefined },
     sections: { type: Schema.Types.Mixed, required: true, default: [] },
+    elements: { type: Schema.Types.Mixed, default: [] },
   },
   { _id: false, strict: false },
 );

@@ -22,10 +22,16 @@ export function isSafeHref(value: string): boolean {
   }
 }
 
+/** Same-page anchors used by legacy section CTAs (e.g. #chamber) cannot execute scripts. */
+export function isSafeAnchor(value: string): boolean {
+  return /^#[a-zA-Z0-9_-]{1,60}$/.test(value.trim());
+}
+
 /** Defense-in-depth helper used in renderers: never emit an untrusted href. */
 export function safeHref(value?: string | null): string | undefined {
   if (!value) return undefined;
-  return isSafeHref(value) ? value.trim() : undefined;
+  const trimmed = value.trim();
+  return isSafeHref(trimmed) || isSafeAnchor(trimmed) ? trimmed : undefined;
 }
 
 /** Builds a tel: link from a free-text phone/WhatsApp number. */

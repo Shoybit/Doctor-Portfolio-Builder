@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { unstable_cache } from "next/cache";
 import type { HydratedDocument } from "mongoose";
 import { connectDB } from "@/lib/db";
-import type { SiteContent } from "@/lib/schema";
+import { normalizeSiteContent, type SiteContent } from "@/lib/schema";
 import { Site, type ISite } from "@/models/Site";
 
 export const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
@@ -38,8 +38,8 @@ export function toSiteDTO(site: ISite): SiteDTO {
     id: String(site._id),
     ownerId: site.ownerId,
     slug: site.slug,
-    draft: site.draft,
-    published: site.published ?? null,
+    draft: normalizeSiteContent(site.draft),
+    published: site.published ? normalizeSiteContent(site.published) : null,
     previewToken: site.previewToken,
     publishedAt: iso(site.publishedAt),
     draftUpdatedAt: iso(site.draftUpdatedAt) ?? iso(site.updatedAt) ?? new Date().toISOString(),
@@ -63,7 +63,7 @@ async function queryPublishedSite(slug: string): Promise<SiteContent | null> {
   const site = await Site.findOne({ slug, publishedAt: { $ne: null } })
     .select({ published: 1 })
     .lean();
-  return (site?.published as SiteContent | null) ?? null;
+  return site?.published ? normalizeSiteContent(site.published) : null;
 }
 
 /** ISR-friendly cached query for /p/[slug]; invalidated via revalidatePath/revalidateTag on publish. */
