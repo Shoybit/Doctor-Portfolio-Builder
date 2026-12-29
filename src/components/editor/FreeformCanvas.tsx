@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -12,9 +12,11 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { RenderSections } from "@/components/sections";
+import { Button } from "@/components/ui/button";
 import {
   CANVAS_DESKTOP_WIDTH,
   CANVAS_MOBILE_WIDTH,
+  CanvasElementTypeSchema,
   type CanvasElement,
   type CanvasViewport,
   type ElementLayout,
@@ -56,9 +58,14 @@ function snapToNearest(value: number, candidates: number[]): { value: number; gu
 
 export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
   const draft = useEditorStore((s) => s.draft);
-  const selectedElementId = useEditorStore((s) => s.selectedElementId);
+  const selectedElementIds = useEditorStore((s) => s.selectedElementIds);
+  const snapToGrid = useEditorStore((s) => s.snapToGrid);
   const selectElement = useEditorStore((s) => s.selectElement);
   const moveResizeElement = useEditorStore((s) => s.moveResizeElement);
+  const addCanvasElement = useEditorStore((s) => s.addCanvasElement);
+  const setSnapToGrid = useEditorStore((s) => s.setSnapToGrid);
+  const alignCanvasElements = useEditorStore((s) => s.alignCanvasElements);
+  const distributeCanvasElements = useEditorStore((s) => s.distributeCanvasElements);
 
   const outerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(CANVAS_DESKTOP_WIDTH);
@@ -91,6 +98,9 @@ export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
 
   const computeSnap = useCallback(
     (rawX: number, rawY: number, element: CanvasElement, layout: ElementLayout): SnapResult => {
+      if (!snapToGrid) {
+        return { x: Math.max(0, Math.round(rawX)), y: Math.max(0, Math.round(rawY)) };
+      }
       const xCandidates = [designWidth / 2, designWidth / 2 - layout.width / 2, 12, designWidth - layout.width - 12];
       const yCandidates: number[] = [24];
       for (const other of draft.elements) {
@@ -103,7 +113,7 @@ export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
       const sy = snapToNearest(rawY, yCandidates);
       return { x: sx.value, y: sy.value, verticalGuide: sx.guide, horizontalGuide: sy.guide };
     },
-    [designWidth, draft.elements, viewport],
+    [designWidth, draft.elements, snapToGrid, viewport],
   );
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -243,6 +253,28 @@ export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
     }
   };
 
+  const handlePaletteDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (Array.from(event.dataTransfer.types).includes("application/x-canvas-element")) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    }
+  };
+
+  const handlePaletteDrop = (event: DragEvent<HTMLDivElement>) => {
+    const rawType = event.dataTransfer.getData("application/x-canvas-element");
+    const parsedType = CanvasElementTypeSchema.safeParse(rawType);
+    if (!parsedType.success) return;
+    event.preventDefault();
+
+    const stage = event.currentTarget.querySelector<HTMLElement>("[data-canvas-viewport]");
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const x = Math.max(0, Math.round((event.clientX - rect.left - offsetX) / scale));
+    const y = Math.max(0, Math.round((event.clientY - rect.top) / scale));
+    const id = addCanvasElement(parsedType.data, { viewport, x, y });
+    if (id) onNotice(`${parsedType.data} added to canvas`);
+  };
+
   return (
     <div className="min-h-full bg-canvas px-3 py-5 sm:px-6 sm:py-8">
       <div
@@ -258,7 +290,51 @@ export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
           <span className="hidden sm:inline">Drag handle · 8-point resize · Double-click text to edit</span>
         </div>
 
-        <div ref={outerRef} className="relative w-full">
+        <div
+          ref={outerRef}
+          className="relative w-full"
+          onDragOver={handlePaletteDragOver}
+          onDrop={handlePaletteDrop}
+        >
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-hairline bg-surface px-3 py-2" role="toolbar" aria-label="Canvas alignment tools">
+            <Button type="button" variant={snapToGrid ? "subtle" : "outline"} size="sm" onClick={() => setSnapToGrid(!snapToGrid)}>
+              Snap to grid {snapToGrid ? "On" : "Off"}
+            </Button>
+            <span className="mx-1 h-5 w-px bg-hairline" aria-hidden />
+            {(["left", "center", "right", "canvas-center"] as const).map((alignment) => (
+              <Button
+                key={alignment}
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={selectedElementIds.length === 0}
+                onClick={() => alignCanvasElements(selectedElementIds, viewport, alignment)}
+              >
+                {alignment === "canvas-center" ? "Center on canvas" : `Align ${alignment}`}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={selectedElementIds.length < 3}
+              onClick={() => distributeCanvasElements(selectedElementIds, viewport, "horizontal")}
+            >
+              Distribute H
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={selectedElementIds.length < 3}
+              onClick={() => distributeCanvasElements(selectedElementIds, viewport, "vertical")}
+            >
+              Distribute V
+            </Button>
+            <span className="ml-auto text-[11px] text-ink-subtle">
+              {selectedElementIds.length > 1 ? `${selectedElementIds.length} selected · Shift-click to add` : "Shift-click to multi-select"}
+            </span>
+          </div>
           <DndContext
             sensors={sensors}
             onDragStart={handleDragStart}
@@ -289,7 +365,7 @@ export function FreeformCanvas({ viewport, onNotice }: FreeformCanvasProps) {
                   content={content}
                   viewport={viewport}
                   overrideLayout={activePreview?.id === element.id ? activePreview.layout : null}
-                  isSelected={selectedElementId === element.id}
+                  isSelected={selectedElementIds.includes(element.id)}
                   onResizeStart={handleResizeStart}
                 />
               )}

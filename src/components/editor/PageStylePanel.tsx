@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { LayoutTemplate, Smartphone } from "lucide-react";
+import { LayoutTemplate, Maximize2, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,13 +9,17 @@ import { Separator } from "@/components/ui/separator";
 import {
   cloudinaryImageUrlSchema,
   colorSchema,
+  httpsMediaUrlSchema,
+  type CanvasViewport,
   type PageFontFamily,
 } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/store/editorStore";
+import { CloudinaryUploadButton } from "./CloudinaryUploadButton";
 
 interface PageStylePanelProps {
   onNotice: (message: string) => void;
+  viewport: CanvasViewport;
   renderImageUpload?: (onUploaded: (url: string) => void) => ReactNode;
   className?: string;
 }
@@ -67,14 +71,17 @@ function ColorField({
 
 export function PageStylePanel({
   onNotice,
+  viewport,
   renderImageUpload,
   className,
 }: PageStylePanelProps) {
   const pageStyle = useEditorStore((s) => s.draft.pageStyle);
   const updatePageStyle = useEditorStore((s) => s.updatePageStyle);
-  const autoLayoutMobileFromDesktop = useEditorStore((s) => s.autoLayoutMobileFromDesktop);
+  const fitCanvasHeight = useEditorStore((s) => s.fitCanvasHeight);
+  const resetMobileLayout = useEditorStore((s) => s.resetMobileLayout);
 
   const imageValid = cloudinaryImageUrlSchema.safeParse(pageStyle.backgroundImageUrl).success;
+  const videoValid = httpsMediaUrlSchema.safeParse(pageStyle.backgroundVideoUrl).success;
 
   return (
     <div className={cn("overflow-y-auto", className)}>
@@ -98,7 +105,7 @@ export function PageStylePanel({
             value={pageStyle.backgroundType}
             onChange={(event) =>
               updatePageStyle({
-                backgroundType: event.target.value as "solid" | "gradient" | "image",
+                backgroundType: event.target.value as "solid" | "gradient" | "image" | "video",
               })
             }
             className="flex h-9 w-full rounded-lg border border-hairline bg-surface px-3 text-[13px] font-medium text-ink"
@@ -106,6 +113,7 @@ export function PageStylePanel({
             <option value="solid">Solid clinical stone</option>
             <option value="gradient">Soft gradient</option>
             <option value="image">Cloudinary background image</option>
+            <option value="video">Video background</option>
           </select>
         </div>
 
@@ -174,6 +182,51 @@ export function PageStylePanel({
           </div>
         )}
 
+        {pageStyle.backgroundType === "video" && (
+          <div className="space-y-3 rounded-lg border border-hairline bg-canvas p-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="bg-video">Background video URL (HTTPS)</Label>
+              <Input
+                id="bg-video"
+                value={pageStyle.backgroundVideoUrl}
+                placeholder="https://…"
+                aria-invalid={!videoValid}
+                onChange={(event) => updatePageStyle({ backgroundVideoUrl: event.target.value })}
+              />
+              {!videoValid && <p role="alert" className="text-[11px] text-amber-ink">Video URL must begin with https://.</p>}
+            </div>
+            <CloudinaryUploadButton
+              mediaType="video"
+              label="Upload signed video"
+              onUploaded={(backgroundVideoUrl) => {
+                updatePageStyle({ backgroundVideoUrl, backgroundType: "video" });
+                onNotice("Video background applied");
+              }}
+            />
+            <div className="space-y-1.5">
+              <Label htmlFor="bg-video-poster">Poster image URL</Label>
+              <Input
+                id="bg-video-poster"
+                value={pageStyle.backgroundVideoPoster}
+                placeholder="https://res.cloudinary.com/…"
+                aria-invalid={!cloudinaryImageUrlSchema.safeParse(pageStyle.backgroundVideoPoster).success}
+                onChange={(event) => updatePageStyle({ backgroundVideoPoster: event.target.value })}
+              />
+              <CloudinaryUploadButton
+                mediaType="image"
+                label="Upload poster image"
+                onUploaded={(backgroundVideoPoster) => updatePageStyle({ backgroundVideoPoster })}
+              />
+            </div>
+            <ColorField
+              id="bg-video-overlay"
+              label="Video overlay tint"
+              value={pageStyle.backgroundOverlayTint}
+              onChange={(backgroundOverlayTint) => updatePageStyle({ backgroundOverlayTint })}
+            />
+          </div>
+        )}
+
         <Separator />
 
         <div className="space-y-1.5">
@@ -199,23 +252,33 @@ export function PageStylePanel({
           onChange={(accentColor) => updatePageStyle({ accentColor })}
         />
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label htmlFor="canvas-height">Desktop canvas height</Label>
+            <Label htmlFor="canvas-height">
+              {viewport === "mobile" ? "Mobile canvas height (375px)" : "Desktop canvas height"}
+            </Label>
             <span className="tabular text-[12px] font-semibold text-ink">
-              {pageStyle.canvasHeight}px
+              {viewport === "mobile" ? pageStyle.mobileHeight : pageStyle.desktopHeight}px
             </span>
           </div>
           <input
             id="canvas-height"
             type="range"
-            min={600}
-            max={3000}
+            min={viewport === "mobile" ? 900 : 600}
+            max={6200}
             step={50}
-            value={pageStyle.canvasHeight}
-            onChange={(event) => updatePageStyle({ canvasHeight: Number(event.target.value) })}
+            value={viewport === "mobile" ? pageStyle.mobileHeight : pageStyle.desktopHeight}
+            onChange={(event) => updatePageStyle({
+              [viewport === "mobile" ? "mobileHeight" : "desktopHeight"]: Number(event.target.value),
+            })}
             className="w-full accent-[var(--accent-dark)]"
           />
+          <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => {
+            fitCanvasHeight(viewport);
+            onNotice(`${viewport === "mobile" ? "Mobile" : "Desktop"} canvas height fit to content`);
+          }}>
+            <Maximize2 className="h-4 w-4" aria-hidden /> Fit height to content
+          </Button>
         </div>
 
         <Separator />
@@ -231,14 +294,14 @@ export function PageStylePanel({
             size="sm"
             className="w-full"
             onClick={() => {
-              autoLayoutMobileFromDesktop();
-              onNotice("Mobile layout stacked from desktop elements");
+              resetMobileLayout();
+              onNotice("Mobile positions and height reset to a clean vertical flow");
             }}
           >
-            Auto-layout 375px from desktop
+            Reset mobile positions & height
           </Button>
           <p className="text-[11px] leading-4 text-ink-subtle">
-            Rebuilds mobile positions as a calm vertical flow from your desktop composition.
+            Repositions elements into a vertical flow and fits the mobile canvas height.
           </p>
         </div>
 

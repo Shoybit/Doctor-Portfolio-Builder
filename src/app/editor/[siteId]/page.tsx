@@ -4,7 +4,8 @@ import { SignInGate } from "@/components/auth/SignInGate";
 import { EditorShell } from "@/components/editor/EditorShell";
 import { EditorWorkspace } from "@/components/editor/EditorWorkspace";
 import { getServerSession } from "@/lib/auth";
-import { TEMPLATE_IDS, type TemplateId } from "@/lib/schema";
+import { createCanvasFromContent } from "@/lib/canvas-factory";
+import { TEMPLATE_IDS, type SiteContent, type TemplateId } from "@/lib/schema";
 import { getOwnedSite, toSiteDTO } from "@/lib/site-service";
 import { getTemplateContent } from "@/lib/templates";
 
@@ -15,11 +16,36 @@ export const metadata: Metadata = {
 
 interface EditorPageProps {
   params: Promise<{ siteId: string }>;
-  searchParams: Promise<{ template?: string | string[] }>;
+  searchParams: Promise<{
+    template?: string | string[];
+    mode?: string | string[];
+  }>;
 }
 
 function isTemplateId(value: unknown): value is TemplateId {
   return typeof value === "string" && (TEMPLATE_IDS as readonly string[]).includes(value);
+}
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** Applies ?mode=canvas by seeding elements from sections on first canvas entry. */
+function applyModeOverride(draft: SiteContent, mode: string | string[] | undefined): SiteContent {
+  const requested = firstParam(mode);
+  if (requested === "canvas" && draft.mode !== "canvas") {
+    const canvas = createCanvasFromContent(draft);
+    return {
+      ...draft,
+      mode: "canvas",
+      pageStyle: draft.elements.length > 0 ? draft.pageStyle : canvas.pageStyle,
+      elements: draft.elements.length > 0 ? draft.elements : canvas.elements,
+    };
+  }
+  if (requested === "sections" && draft.mode !== "sections") {
+    return { ...draft, mode: "sections" };
+  }
+  return draft;
 }
 
 /**
@@ -30,9 +56,10 @@ export default async function EditorPage({ params, searchParams }: EditorPagePro
   const [{ siteId }, query] = await Promise.all([params, searchParams]);
 
   if (siteId === "starter") {
-    const rawTemplate = Array.isArray(query.template) ? query.template[0] : query.template;
-    const templateId: TemplateId = isTemplateId(rawTemplate) ? rawTemplate : "classic-clinic";
-    const draft = getTemplateContent(templateId);
+    const templateId: TemplateId = isTemplateId(firstParam(query.template))
+      ? (firstParam(query.template) as TemplateId)
+      : "classic-clinic";
+    const draft = applyModeOverride(getTemplateContent(templateId), query.mode);
     return (
       <EditorWorkspace
         initial={{
@@ -60,6 +87,7 @@ export default async function EditorPage({ params, searchParams }: EditorPagePro
   if (!site) notFound();
 
   const dto = toSiteDTO(site);
+  const draft = applyModeOverride(dto.draft, query.mode);
   return (
     <EditorShell
       siteId={dto.id}
@@ -67,7 +95,7 @@ export default async function EditorPage({ params, searchParams }: EditorPagePro
         siteId: dto.id,
         slug: dto.slug,
         previewToken: dto.previewToken,
-        draft: dto.draft,
+        draft,
         lastSavedAt: dto.draftUpdatedAt,
       }}
     />

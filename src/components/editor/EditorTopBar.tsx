@@ -11,6 +11,7 @@ import {
   Loader2,
   Monitor,
   Redo2,
+  RotateCcw,
   Save,
   Smartphone,
   Undo2,
@@ -29,6 +30,7 @@ interface EditorTopBarProps {
   editorMode?: EditorMode;
   onModeChange?: (mode: EditorMode) => void;
   onSave: () => void;
+  onDiscard: () => void;
   onPublish: () => void;
   onUndoRedoNotice: (message: string) => void;
 }
@@ -39,6 +41,7 @@ export function EditorTopBar({
   editorMode = "sections",
   onModeChange,
   onSave,
+  onDiscard,
   onPublish,
   onUndoRedoNotice,
 }: EditorTopBarProps) {
@@ -238,6 +241,20 @@ export function EditorTopBar({
             )}
             <span className="hidden sm:inline">Save Draft</span>
           </Button>
+
+          {isDirty && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onDiscard}
+              aria-label="Discard unsaved changes"
+              title="Discard unsaved changes"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+              <span className="hidden sm:inline">Discard</span>
+            </Button>
+          )}
 
           <Button
             asChild

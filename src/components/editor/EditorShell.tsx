@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { SiteContent } from "@/lib/schema";
 import { useEditorStore } from "@/store/editorStore";
@@ -14,8 +13,6 @@ interface EditorShellProps extends EditorWorkspaceProps {
 
 /** Client boundary that wires EditorWorkspace to the real ownership-guarded APIs. */
 export function EditorShell({ siteId, initial }: EditorShellProps) {
-  const router = useRouter();
-
   const saveDraft = async (draft: SiteContent): Promise<string> => {
     const res = await fetch(`/api/sites/${siteId}`, {
       method: "PATCH",
@@ -31,17 +28,21 @@ export function EditorShell({ siteId, initial }: EditorShellProps) {
       : new Date().toISOString();
   };
 
-  const publish = async (): Promise<void> => {
+  const publish = async (draft: SiteContent): Promise<string> => {
     if (useEditorStore.getState().isDirty) {
-      await saveDraft(useEditorStore.getState().draft);
+      const savedAt = await saveDraft(draft);
+      useEditorStore.getState().markSaved(draft, savedAt);
     }
     const res = await fetch(`/api/sites/${siteId}/publish`, { method: "POST" });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data.error ?? "Could not publish portfolio");
     }
+    if (typeof data.publicUrl !== "string" || !data.publicUrl.startsWith("/p/")) {
+      throw new Error("Publish succeeded but the public link was invalid");
+    }
     toast.success(`Published to ${data.publicUrl}`);
-    router.push(data.publicUrl);
+    return data.publicUrl;
   };
 
   return (

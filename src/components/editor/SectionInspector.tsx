@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,10 @@ import {
   type ContactSection,
   type HeroSection,
   SECTION_LABELS,
+  DEFAULT_SECTION_STYLE,
+  sectionBackgroundColorSchema,
+  type Section,
+  type SectionStyle,
   type ServicesSection,
   safeLinkSchema,
   optionalImageUrlSchema,
@@ -32,6 +36,7 @@ interface SectionInspectorProps {
 }
 
 export function SectionInspector({ onClose, className, renderImageUpload }: SectionInspectorProps) {
+  const [activeTab, setActiveTab] = useState<"content" | "style">("content");
   const section = useEditorStore((s) =>
     s.draft.sections.find((item) => item.id === s.selectedSectionId),
   );
@@ -98,14 +103,43 @@ export function SectionInspector({ onClose, className, renderImageUpload }: Sect
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-        {section.type === "hero" && (
-          <HeroInspector section={section} renderImageUpload={renderImageUpload} />
+      <div className="grid grid-cols-2 gap-1 border-b border-hairline bg-canvas p-2" role="tablist" aria-label="Section inspector">
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "content"}
+          variant={activeTab === "content" ? "subtle" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("content")}
+        >
+          Content
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "style"}
+          variant={activeTab === "style" ? "subtle" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("style")}
+        >
+          Section Style
+        </Button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" role="tabpanel">
+        {activeTab === "style" ? (
+          <SectionStyleInspector sectionId={section.id} sectionType={section.type} style={section.style ?? DEFAULT_SECTION_STYLE} />
+        ) : (
+          <>
+            {section.type === "hero" && (
+              <HeroInspector section={section} renderImageUpload={renderImageUpload} />
+            )}
+            {section.type === "about" && <AboutInspector section={section} />}
+            {section.type === "chamber" && <ChamberInspector section={section} />}
+            {section.type === "services" && <ServicesInspector section={section} />}
+            {section.type === "contact" && <ContactInspector section={section} />}
+          </>
         )}
-        {section.type === "about" && <AboutInspector section={section} />}
-        {section.type === "chamber" && <ChamberInspector section={section} />}
-        {section.type === "services" && <ServicesInspector section={section} />}
-        {section.type === "contact" && <ContactInspector section={section} />}
       </div>
     </div>
   );
@@ -337,6 +371,187 @@ function EmailField({
         onChange={(event) => onChange(event.target.value)}
       />
     </Field>
+  );
+}
+
+function SectionColorField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const parsed = sectionBackgroundColorSchema.safeParse(value);
+  const pickerValue = /^#[\da-fA-F]{6}$/.test(value)
+    ? value
+    : /^#[\da-fA-F]{3}$/.test(value)
+      ? `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`
+      : "#0f766e";
+  return (
+    <Field
+      id={id}
+      label={label}
+      error={parsed.success ? null : "Use a valid hex, rgb/rgba or transparent color."}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <input
+          type="color"
+          value={pickerValue}
+          aria-label={`${label} picker`}
+          onChange={(event) => onChange(event.target.value)}
+          className="h-10 w-11 shrink-0 cursor-pointer rounded border border-hairline bg-surface p-1"
+        />
+        <Input
+          id={id}
+          value={value}
+          maxLength={40}
+          aria-invalid={!parsed.success}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </div>
+    </Field>
+  );
+}
+
+function SectionStyleInspector({
+  sectionId,
+  sectionType,
+  style,
+}: {
+  sectionId: string;
+  sectionType: Section["type"];
+  style: SectionStyle;
+}) {
+  const updateSectionStyle = useEditorStore((s) => s.updateSectionStyle);
+  const update = (patch: Partial<SectionStyle>) => updateSectionStyle(sectionId, patch);
+  const layoutOptions: Array<{ value: SectionStyle["layoutVariant"]; label: string }> = [
+    { value: "default", label: "Left layout" },
+    { value: "reversed", label: "Right layout" },
+    { value: "stacked", label: "Stacked" },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <Label htmlFor="section-bg-type">Background preset</Label>
+        <select
+          id="section-bg-type"
+          value={style.bgType}
+          onChange={(event) => update({ bgType: event.target.value as SectionStyle["bgType"] })}
+          className="h-10 w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
+        >
+          <option value="default">Template default</option>
+          <option value="solid">Solid color</option>
+          <option value="gradient">Soft gradient</option>
+        </select>
+      </div>
+      {style.bgType === "solid" && (
+        <SectionColorField
+          id="section-bg-color"
+          label="Background color"
+          value={style.bgColor}
+          onChange={(bgColor) => update({ bgColor })}
+        />
+      )}
+      {style.bgType === "gradient" && (
+        <>
+          <SectionColorField
+            id="section-gradient-from"
+            label="Gradient start"
+            value={style.gradientFrom}
+            onChange={(gradientFrom) => update({ gradientFrom })}
+          />
+          <SectionColorField
+            id="section-gradient-to"
+            label="Gradient end"
+            value={style.gradientTo}
+            onChange={(gradientTo) => update({ gradientTo })}
+          />
+        </>
+      )}
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-ink">Content placement</legend>
+        <div className="grid grid-cols-3 gap-1">
+          {layoutOptions.map((option) => (
+            <Button
+              key={option.value}
+              type="button"
+              size="sm"
+              variant={style.layoutVariant === option.value ? "subtle" : "outline"}
+              aria-pressed={style.layoutVariant === option.value}
+              onClick={() => update({ layoutVariant: option.value })}
+              className="px-2 text-xs"
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-[11px] leading-4 text-ink-subtle">
+          Left / right swaps the main content columns on wide screens.
+        </p>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-ink">Text alignment</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(["left", "center"] as const).map((textAlign) => (
+            <Button
+              key={textAlign}
+              type="button"
+              variant={style.textAlign === textAlign ? "subtle" : "outline"}
+              aria-pressed={style.textAlign === textAlign}
+              onClick={() => update({ textAlign })}
+            >
+              {textAlign === "left" ? "Left" : "Center"}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="section-padding">Vertical spacing</Label>
+        <select
+          id="section-padding"
+          value={style.paddingY}
+          onChange={(event) => update({ paddingY: event.target.value as SectionStyle["paddingY"] })}
+          className="h-10 w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
+        >
+          <option value="sm">Compact</option>
+          <option value="md">Comfortable</option>
+          <option value="lg">Spacious</option>
+        </select>
+      </div>
+
+      {sectionType === "services" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="section-columns">Service card columns</Label>
+          <select
+            id="section-columns"
+            value={style.columns}
+            onChange={(event) => update({ columns: Number(event.target.value) as SectionStyle["columns"] })}
+            className="h-10 w-full rounded-lg border border-hairline bg-surface px-3 text-sm"
+          >
+            <option value={1}>1 column</option>
+            <option value={2}>2 columns</option>
+            <option value={3}>3 columns</option>
+          </select>
+        </div>
+      )}
+
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={() => updateSectionStyle(sectionId, { ...DEFAULT_SECTION_STYLE })}
+      >
+        Reset section style
+      </Button>
+    </div>
   );
 }
 

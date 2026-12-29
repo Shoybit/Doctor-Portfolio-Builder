@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { DragEvent, ReactNode } from "react";
 import {
   AlignLeft,
+  Box,
   CalendarClock,
   Heading1,
   Image as ImageIcon,
@@ -10,8 +11,9 @@ import {
   MousePointerClick,
   Plus,
   UserRound,
+  Video,
 } from "lucide-react";
-import { CANVAS_ELEMENT_LABELS, type CanvasElementType } from "@/lib/schema";
+import { CANVAS_ELEMENT_LABELS, type CanvasElementType, type CanvasViewport } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/store/editorStore";
 
@@ -22,22 +24,26 @@ const ITEMS: Array<{
   icon: typeof Heading1;
   hint: string;
 }> = [
+  { type: "box", labelEn: "Box / Frame", labelBn: "বক্স", icon: Box, hint: "Colored container with optional text" },
+  { type: "hero-banner", labelEn: "Hero Banner", labelBn: "হিরো ব্যানার", icon: Heading1, hint: "Heading, introduction and CTA" },
+  { type: "video-banner", labelEn: "Video Banner", labelBn: "ভিডিও ব্যানার", icon: Video, hint: "HTTPS or signed Cloudinary video" },
+  { type: "text", labelEn: "Text", labelBn: "লেখা", icon: AlignLeft, hint: "Heading or paragraph; double-click to edit" },
+  { type: "image", labelEn: "Image", labelBn: "ছবি", icon: ImageIcon, hint: "Cloudinary image with cover / contain fit" },
+  { type: "button", labelEn: "Button", labelBn: "বাটন", icon: MousePointerClick, hint: "Safe https:/tel:/mailto: link" },
   { type: "heading", labelEn: "Heading", labelBn: "শিরোনাম", icon: Heading1, hint: "Section title or name" },
   { type: "doctor-card", labelEn: "Name / Role Card", labelBn: "নাম ও পরিচিতি", icon: UserRound, hint: "Credentials, BMDC & portrait" },
-  { type: "text", labelEn: "Bio Text", labelBn: "পরিচিতি লেখা", icon: AlignLeft, hint: "Free-form paragraph" },
   { type: "chamber-box", labelEn: "Chamber Schedule", labelBn: "চেম্বার ও সময়", icon: CalendarClock, hint: "Hours, fee & directions" },
-  { type: "button", labelEn: "CTA Button", labelBn: "বাটন", icon: MousePointerClick, hint: "Safe https:/tel:/mailto: link" },
-  { type: "image", labelEn: "Photo", labelBn: "ছবি", icon: ImageIcon, hint: "Cloudinary image block" },
   { type: "divider", labelEn: "Divider", labelBn: "বিভাজক রেখা", icon: Minus, hint: "Quiet hairline rule" },
 ];
 
 interface CanvasAddBarProps {
   onNotice: (message: string) => void;
   renderImageUpload?: (onUploaded: (url: string) => void) => ReactNode;
+  viewport: CanvasViewport;
   className?: string;
 }
 
-export function CanvasAddBar({ onNotice, renderImageUpload, className }: CanvasAddBarProps) {
+export function CanvasAddBar({ onNotice, renderImageUpload, viewport, className }: CanvasAddBarProps) {
   const addCanvasElement = useEditorStore((s) => s.addCanvasElement);
   const updateCanvasElement = useEditorStore((s) => s.updateCanvasElement);
   const total = useEditorStore((s) => s.draft.elements.length);
@@ -47,13 +53,19 @@ export function CanvasAddBar({ onNotice, renderImageUpload, className }: CanvasA
       onNotice("Maximum of 60 canvas elements reached");
       return;
     }
-    addCanvasElement(type);
+    addCanvasElement(type, { viewport });
     onNotice(`${CANVAS_ELEMENT_LABELS[type]} added`);
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLButtonElement>, type: CanvasElementType) => {
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("application/x-canvas-element", type);
+    event.dataTransfer.setData("text/plain", type);
   };
 
   const handleDirectUpload = (url: string) => {
     if (total >= 60) return;
-    const id = addCanvasElement("image");
+    const id = addCanvasElement("image", { viewport });
     if (id) updateCanvasElement<"image">(id, { content: { src: url } });
     onNotice("Photo element added");
   };
@@ -70,6 +82,7 @@ export function CanvasAddBar({ onNotice, renderImageUpload, className }: CanvasA
         <p className="mt-1 text-[12px] leading-5 text-ink-muted">
           <span lang="bn" className="font-bengali">মুক্তভাবে সাজান</span> · Move, resize and layer.
         </p>
+        <p className="mt-1 text-[11px] leading-4 text-ink-subtle">Drag onto the canvas or click to add at center.</p>
       </div>
 
       <div className="space-y-1.5 px-3 pb-4">
@@ -78,8 +91,10 @@ export function CanvasAddBar({ onNotice, renderImageUpload, className }: CanvasA
             key={item.type}
             type="button"
             disabled={total >= 60}
+            draggable
             onClick={() => handleAdd(item.type)}
-            className="group flex w-full items-center gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-accent/40 hover:bg-accent-soft/40 disabled:opacity-50"
+            onDragStart={(event) => handleDragStart(event, item.type)}
+            className="group flex w-full cursor-grab items-center gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-accent/40 hover:bg-accent-soft/40 active:cursor-grabbing disabled:opacity-50"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-canvas text-accent-dark">
               <item.icon className="h-4 w-4" aria-hidden />

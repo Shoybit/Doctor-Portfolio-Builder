@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImageUp, Loader2 } from "lucide-react";
+import { ImageUp, Loader2, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -12,14 +12,18 @@ interface SignResponse {
   signature: string;
   folder: string;
   allowedFormats: string;
-  resourceType: string;
+  resourceType: "image" | "video";
   maxBytes: number;
 }
 
-const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+const ALLOWED_MIME: Record<"image" | "video", Set<string>> = {
+  image: new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+  video: new Set(["video/mp4", "video/quicktime", "video/webm"]),
+};
 
 interface CloudinaryUploadButtonProps {
   onUploaded: (secureUrl: string) => void;
+  mediaType?: "image" | "video";
   label?: string;
   className?: string;
 }
@@ -27,6 +31,7 @@ interface CloudinaryUploadButtonProps {
 /** Client direct signed upload to Cloudinary; the API secret never reaches the browser. */
 export function CloudinaryUploadButton({
   onUploaded,
+  mediaType = "image",
   label = "Upload portrait",
   className,
 }: CloudinaryUploadButtonProps) {
@@ -40,16 +45,20 @@ export function CloudinaryUploadButton({
     setError(null);
     setProgress(0);
 
-    if (!ALLOWED_MIME.has(file.type)) {
+    if (!ALLOWED_MIME[mediaType].has(file.type)) {
       setStatus("error");
-      setError("Use a JPG, PNG, WebP or AVIF image.");
+      setError(mediaType === "image" ? "Use a JPG, PNG, WebP or AVIF image." : "Use an MP4, MOV or WebM video.");
       return;
     }
 
     setStatus("signing");
     let signed: SignResponse;
     try {
-      const res = await fetch("/api/uploads/sign", { method: "POST" });
+      const res = await fetch("/api/uploads/sign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mediaType }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not authorize upload");
       signed = data as SignResponse;
@@ -61,7 +70,7 @@ export function CloudinaryUploadButton({
 
     if (file.size > signed.maxBytes) {
       setStatus("error");
-      setError("Image must be smaller than 5 MB.");
+      setError(mediaType === "image" ? "Image must be smaller than 5 MB." : "Video must be smaller than 100 MB.");
       return;
     }
 
@@ -80,7 +89,7 @@ export function CloudinaryUploadButton({
       const xhr = new XMLHttpRequest();
       xhr.open(
         "POST",
-        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`,
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${signed.resourceType}/upload`,
       );
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
@@ -98,7 +107,7 @@ export function CloudinaryUploadButton({
             typeof url !== "string" ||
             !url.startsWith("https://res.cloudinary.com/")
           ) {
-            throw new Error("Cloudinary returned an unexpected image URL");
+            throw new Error(`Cloudinary returned an unexpected ${mediaType} URL`);
           }
           onUploaded(url);
           setStatus("idle");
@@ -126,9 +135,9 @@ export function CloudinaryUploadButton({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
+        accept={mediaType === "image" ? "image/jpeg,image/png,image/webp,image/avif" : "video/mp4,video/quicktime,video/webm"}
         className="sr-only"
-        aria-label="Choose portrait image"
+        aria-label={`Choose ${mediaType} file`}
         onChange={(event) => void handleFile(event.target.files?.[0])}
       />
       <Button
@@ -140,6 +149,8 @@ export function CloudinaryUploadButton({
       >
         {busy ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        ) : mediaType === "video" ? (
+          <Video className="h-3.5 w-3.5" aria-hidden />
         ) : (
           <ImageUp className="h-3.5 w-3.5" aria-hidden />
         )}

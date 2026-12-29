@@ -40,6 +40,11 @@ function getInlineField(element: CanvasElement): { key: string; value: string; m
       return { key: "name", value: element.content.name, multiline: false };
     case "chamber-box":
       return { key: "heading", value: element.content.heading, multiline: false };
+    case "box":
+      return { key: "text", value: element.content.text, multiline: true };
+    case "hero-banner":
+    case "video-banner":
+      return { key: "heading", value: element.content.heading, multiline: false };
     default:
       return null;
   }
@@ -111,7 +116,7 @@ export function CanvasElementNode({
       )}
       onClick={(event) => {
         event.stopPropagation();
-        if (!editing) selectElement(element.id);
+        if (!editing) selectElement(element.id, event.shiftKey);
       }}
       onDoubleClick={(event) => {
         event.stopPropagation();
@@ -142,7 +147,7 @@ export function CanvasElementNode({
               <GripVertical className="h-4 w-4" aria-hidden />
             </button>
             <span className="hidden px-1 text-[10px] font-semibold tracking-wide text-ink-subtle uppercase sm:inline">
-              {element.type}
+              {element.name || element.type}
             </span>
             <ToolbarButton label="Duplicate" onClick={() => duplicateCanvasElement(element.id)}>
               <Copy className="h-3.5 w-3.5" aria-hidden />
@@ -197,7 +202,7 @@ export function CanvasElementNode({
               value={draftText}
               rows={4}
               aria-label="Edit text on canvas"
-              className="h-full w-full resize-none rounded border border-accent bg-transparent p-1 text-inherit outline-none"
+              className="h-full w-full resize-none rounded-md border-2 border-[#0f766e] bg-white/95 p-2 text-inherit shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/30"
               style={{ fontSize: "inherit", fontWeight: "inherit", textAlign: "inherit", color: "inherit" }}
               onChange={(event) => setDraftText(event.target.value)}
               onBlur={commitEditing}
@@ -211,7 +216,7 @@ export function CanvasElementNode({
               ref={inputRef as React.RefObject<HTMLInputElement>}
               value={draftText}
               aria-label="Edit text on canvas"
-              className="h-full w-full rounded border border-accent bg-transparent p-1 text-inherit outline-none"
+              className="h-full w-full rounded-md border-2 border-[#0f766e] bg-white/95 p-2 text-inherit shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/30"
               style={{ fontSize: "inherit", fontWeight: "inherit", textAlign: "inherit", color: "inherit" }}
               onChange={(event) => setDraftText(event.target.value)}
               onBlur={commitEditing}
