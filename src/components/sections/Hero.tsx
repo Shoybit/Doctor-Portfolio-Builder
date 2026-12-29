@@ -1,6 +1,8 @@
 import { ArrowUpRight, Languages, MapPin, ShieldCheck } from "lucide-react";
+import { DEFAULT_SECTION_STYLE } from "@/lib/schema";
 import { safeHref } from "@/lib/safety";
 import { cn } from "@/lib/utils";
+import { SectionShell } from "./SectionShell";
 import type { SectionViewProps } from "./types";
 
 function initialsOf(name: string): string {
@@ -14,15 +16,17 @@ function initialsOf(name: string): string {
 
 export function Hero({ section, templateId = "classic-clinic" }: SectionViewProps<"hero">) {
   const { data } = section;
+  const sectionStyle = section.style ?? DEFAULT_SECTION_STYLE;
   const editorial = templateId === "specialist-editorial";
   const modern = templateId === "modern-telehealth";
   const ctaHref = safeHref(data.ctaHref) ?? "#chamber";
 
   return (
-    <section
+    <SectionShell
       id="hero"
+      sectionStyle={sectionStyle}
       className={cn(
-        "relative overflow-hidden border-b border-hairline bg-surface px-5 pt-12 pb-14 sm:px-8 sm:pt-16 sm:pb-20 lg:px-12",
+        "relative overflow-hidden border-b border-t-0",
         modern && "bg-[linear-gradient(180deg,var(--accent-soft)_0%,#ffffff_58%)]",
       )}
     >
@@ -31,8 +35,13 @@ export function Hero({ section, templateId = "classic-clinic" }: SectionViewProp
         className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full opacity-40 blur-3xl"
         style={{ background: "var(--accent-soft)" }}
       />
-      <div className="relative mx-auto grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1.18fr_0.82fr] lg:gap-14">
-        <div className="min-w-0">
+      <div className={cn(
+        "relative mx-auto grid w-full max-w-5xl items-center gap-10 lg:gap-14",
+        sectionStyle.layoutVariant === "stacked"
+          ? "grid-cols-1"
+          : "grid-cols-1 lg:grid-cols-[1.18fr_0.82fr]",
+      )}>
+        <div className={cn("min-w-0", sectionStyle.layoutVariant === "reversed" && "lg:order-2")}>
           {data.bmdcNumber && (
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-hairline bg-canvas px-3 py-1.5 text-[11px] font-semibold tracking-[0.08em] text-accent-dark uppercase">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -105,7 +114,11 @@ export function Hero({ section, templateId = "classic-clinic" }: SectionViewProp
           )}
         </div>
 
-        <div className="mx-auto w-full max-w-sm lg:max-w-none">
+        <div className={cn(
+          "mx-auto w-full max-w-sm",
+          sectionStyle.layoutVariant === "reversed" && "lg:order-1",
+          sectionStyle.layoutVariant === "stacked" && "lg:max-w-md",
+        )}>
           <div className="relative overflow-hidden rounded-2xl border border-hairline bg-canvas p-3 shadow-[0_18px_50px_-32px_rgba(15,23,42,0.28)]">
             <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-[linear-gradient(155deg,#f0fdfa_0%,#f5f5f4_100%)]">
               {data.photoUrl ? (
@@ -137,6 +150,6 @@ export function Hero({ section, templateId = "classic-clinic" }: SectionViewProp
           </div>
         </div>
       </div>
-    </section>
+    </SectionShell>
   );
 }

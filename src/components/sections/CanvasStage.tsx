@@ -9,12 +9,12 @@ import {
   type ElementLayout,
   type PageStyle,
 } from "@/lib/schema";
-import { safeHref } from "@/lib/safety";
+import { safeMediaHref } from "@/lib/safety";
 import { CanvasElementView } from "./CanvasElementView";
 
 export function getPageBackgroundStyle(style: PageStyle): CSSProperties {
   if (style.backgroundType === "image") {
-    const url = safeHref(style.backgroundImageUrl);
+    const url = safeMediaHref(style.backgroundImageUrl);
     if (url?.startsWith("https://res.cloudinary.com/")) {
       return {
         backgroundColor: style.backgroundColor,
@@ -29,16 +29,23 @@ export function getPageBackgroundStyle(style: PageStyle): CSSProperties {
       backgroundImage: `linear-gradient(${style.gradientAngle}deg, ${style.gradientFrom}, ${style.gradientTo})`,
     };
   }
+  if (style.backgroundType === "video") {
+    return { backgroundColor: style.backgroundColor };
+  }
   return { backgroundColor: style.backgroundColor };
 }
 
 export function canvasStageHeight(elements: CanvasElement[], pageStyle: PageStyle, viewport: CanvasViewport): number {
-  if (viewport === "desktop") return pageStyle.canvasHeight;
   const maxBottom = elements.reduce(
-    (max, el) => (el.layout.mobile.hidden ? max : Math.max(max, el.layout.mobile.y + el.layout.mobile.height)),
+    (max, element) => {
+      const layout = element.layout[viewport];
+      return layout.hidden ? max : Math.max(max, layout.y + layout.height);
+    },
     0,
   );
-  return Math.max(900, maxBottom + 48);
+  const configuredHeight = viewport === "desktop" ? pageStyle.desktopHeight : pageStyle.mobileHeight;
+  const minHeight = viewport === "mobile" ? 900 : 600;
+  return Math.max(minHeight, configuredHeight, maxBottom + 48);
 }
 
 export interface CanvasStageProps {
@@ -104,6 +111,8 @@ export function CanvasStage({
   const stageHeight = canvasStageHeight(elements, pageStyle, viewport);
   const offsetX = Math.max(0, (availableWidth - designWidth * scale) / 2);
   const background = getPageBackgroundStyle(pageStyle);
+  const backgroundVideo = safeMediaHref(pageStyle.backgroundVideoUrl);
+  const backgroundPoster = safeMediaHref(pageStyle.backgroundVideoPoster);
 
   return (
     <div
@@ -113,6 +122,30 @@ export function CanvasStage({
       onClick={onBackgroundClick}
       data-canvas-viewport={viewport}
     >
+      {pageStyle.backgroundType === "video" && backgroundVideo && (
+        <>
+          <video
+            src={backgroundVideo}
+            poster={backgroundPoster?.startsWith("https://res.cloudinary.com/") ? backgroundPoster : undefined}
+            autoPlay
+            muted
+            loop
+            playsInline
+            aria-hidden
+            tabIndex={-1}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ background: pageStyle.backgroundOverlayTint }}
+          />
+        </>
+      )}
+      {pageStyle.backgroundType === "video" && !backgroundVideo && backgroundPoster?.startsWith("https://res.cloudinary.com/") && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={backgroundPoster} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+      )}
       <div
         className="relative"
         style={{
@@ -121,6 +154,7 @@ export function CanvasStage({
           transform: `scale(${scale})`,
           transformOrigin: "top left",
           left: `${offsetX}px`,
+          zIndex: 1,
           fontFamily:
             pageStyle.fontFamily === "editorial"
               ? "var(--font-editorial), Georgia, serif"

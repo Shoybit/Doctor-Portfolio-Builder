@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth";
 export const runtime = "nodejs";
 
 const SignSchema = z.object({
+  mediaType: z.enum(["image", "video"]).default("image"),
   folder: z
     .string()
     .max(120)
@@ -13,8 +14,10 @@ const SignSchema = z.object({
     .optional(),
 });
 
-const ALLOWED_FORMATS = "jpg,jpeg,png,webp,avif";
-const MAX_BYTES = 5 * 1024 * 1024;
+const IMAGE_FORMATS = "jpg,jpeg,png,webp,avif";
+const VIDEO_FORMATS = "mp4,mov,webm";
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 
 export async function POST(req: Request) {
   const auth = await requireSession(req);
@@ -26,7 +29,7 @@ export async function POST(req: Request) {
 
   if (!cloudName || !apiKey || !apiSecret) {
     return NextResponse.json(
-      { error: "Image uploads are not configured. Add Cloudinary keys to .env.local." },
+      { error: "Media uploads are not configured. Add Cloudinary keys to .env.local." },
       { status: 503 },
     );
   }
@@ -48,12 +51,14 @@ export async function POST(req: Request) {
     ? `doctor-portfolios/${userSegment}/${parsed.data.folder}`
     : `doctor-portfolios/${userSegment}`;
 
+  const allowedFormats = parsed.data.mediaType === "video" ? VIDEO_FORMATS : IMAGE_FORMATS;
+  const maxBytes = parsed.data.mediaType === "video" ? VIDEO_MAX_BYTES : IMAGE_MAX_BYTES;
   const timestamp = Math.floor(Date.now() / 1000);
   const paramsToSign: Record<string, string | number> = {
     folder,
     timestamp,
-    allowed_formats: ALLOWED_FORMATS,
-    resource_type: "image",
+    allowed_formats: allowedFormats,
+    resource_type: parsed.data.mediaType,
     tags: "doctor-portfolio",
   };
   const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret);
@@ -65,9 +70,9 @@ export async function POST(req: Request) {
       timestamp,
       signature,
       folder,
-      allowedFormats: ALLOWED_FORMATS,
-      resourceType: "image",
-      maxBytes: MAX_BYTES,
+      allowedFormats,
+      resourceType: parsed.data.mediaType,
+      maxBytes,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

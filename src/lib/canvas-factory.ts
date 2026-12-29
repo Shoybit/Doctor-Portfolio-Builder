@@ -26,11 +26,13 @@ const BASE_STYLE: ElementStyle = {
   textColor: "#0f172a",
   fontSize: 16,
   fontWeight: "400",
+  fontFamily: "inherit",
   textAlign: "left",
   borderRadius: 0,
   borderColor: "#e7e5e4",
   shadow: false,
   padding: 0,
+  opacity: 1,
 };
 
 function layout(
@@ -55,7 +57,10 @@ export function createDefaultCanvasElement(
 ): CanvasElement {
   const id = createElementId(type);
   const offset = existing.length * 24;
-  const zIndex = existing.reduce((max, el) => Math.max(max, el.layout.desktop.zIndex), 0) + 1;
+  const zIndex = Math.min(
+    200,
+    existing.reduce((max, el) => Math.max(max, el.layout.desktop.zIndex), 0) + 1,
+  );
 
   const common = {
     id,
@@ -78,7 +83,70 @@ export function createDefaultCanvasElement(
         type,
         layout: layout([80, 260 + offset, 560, 160, zIndex], [12, 170 + offset, 351, 140, zIndex]),
         style: { ...BASE_STYLE, fontSize: 17 },
-        content: { text: "Write a short, calm introduction to your clinical practice.", },
+        content: {
+          text: "Write a short, calm introduction to your clinical practice.",
+          format: "paragraph",
+          level: "h2",
+        },
+      };
+    case "box":
+      return {
+        ...common,
+        type,
+        layout: layout([120, 180, 400, 280, zIndex], [12, 120, 351, 260, zIndex]),
+        style: { ...BASE_STYLE, fill: "#f0fdfa", borderColor: "#99f6e4", borderRadius: 16, padding: 24 },
+        content: {
+          backgroundType: "solid",
+          backgroundColor: "#f0fdfa",
+          gradientFrom: "#0f766e",
+          gradientTo: "#0b3b37",
+          gradientAngle: 135,
+          backgroundImageUrl: "",
+          backgroundVideoUrl: "",
+          backgroundVideoPoster: "",
+          overlayTint: "rgba(15, 23, 42, 0.18)",
+          text: "Add text inside this box.",
+        },
+      };
+    case "hero-banner":
+      return {
+        ...common,
+        type,
+        layout: layout([80, 120, 1040, 380, zIndex], [12, 80, 351, 320, zIndex]),
+        style: { ...BASE_STYLE, fill: "#0f766e", textColor: "#ffffff", fontSize: 20, borderRadius: 18, padding: 36, shadow: true },
+        content: {
+          backgroundType: "solid",
+          backgroundColor: "#0f766e",
+          gradientFrom: "#0f766e",
+          gradientTo: "#0b3b37",
+          gradientAngle: 135,
+          backgroundImageUrl: "",
+          backgroundVideoUrl: "",
+          backgroundVideoPoster: "",
+          overlayTint: "rgba(15, 23, 42, 0.18)",
+          heading: "Your Heading",
+          subtext: "Add a short introduction here.",
+          ctaLabel: "",
+          ctaHref: "",
+        },
+      };
+    case "video-banner":
+      return {
+        ...common,
+        type,
+        layout: layout([120, 160, 960, 400, zIndex], [12, 100, 351, 300, zIndex]),
+        style: { ...BASE_STYLE, fill: "#0f172a", textColor: "#ffffff", fontSize: 20, borderRadius: 18, padding: 32, shadow: true },
+        content: {
+          videoUrl: "",
+          posterUrl: "",
+          overlayTint: "rgba(15, 23, 42, 0.32)",
+          heading: "Your video heading",
+          subtext: "",
+          ctaLabel: "",
+          ctaHref: "",
+          showControls: true,
+          muted: true,
+        },
       };
     case "doctor-card":
       return {
@@ -89,9 +157,16 @@ export function createDefaultCanvasElement(
         content: {
           name: "Dr. Your Name",
           credentials: "MBBS, FCPS",
+          degrees: "MBBS, FCPS",
           specialty: "Specialty",
           bmdcNumber: "",
+          bmdcRegNo: "",
+          tagline: "",
           bio: "",
+          experience: "",
+          showBmdc: true,
+          showExperience: true,
+          showLanguages: true,
           photoUrl: "",
           languages: ["বাংলা", "English"],
         },
@@ -102,7 +177,7 @@ export function createDefaultCanvasElement(
         type,
         layout: layout([700, 580 + offset, 420, 280, zIndex], [12, 420 + offset, 351, 220, zIndex]),
         style: { ...BASE_STYLE, borderRadius: 12 },
-        content: { src: "", alt: "Clinical portrait" },
+        content: { src: "", alt: "Clinical portrait", fit: "cover" },
       };
     case "button":
       return {
@@ -110,7 +185,7 @@ export function createDefaultCanvasElement(
         type,
         layout: layout([80, 440 + offset, 240, 52, zIndex], [12, 330 + offset, 200, 48, zIndex]),
         style: { ...BASE_STYLE, fill: "#0f766e", textColor: "#ffffff", fontSize: 15, fontWeight: "600", borderRadius: 10, textAlign: "center" },
-        content: { label: "Book a Consultation", href: "#contact" },
+        content: { label: "Book a Consultation", href: "#contact", variant: "solid", showIcon: false },
       };
     case "chamber-box":
       return {
@@ -127,6 +202,7 @@ export function createDefaultCanvasElement(
           fee: "",
           note: "",
           mapUrl: "",
+          chambers: [],
         },
       };
     case "divider":
@@ -174,9 +250,16 @@ export function createCanvasFromContent(draft: SiteContent): {
       card.content = {
         name: hero.data.doctorName,
         credentials: hero.data.credentials,
+        degrees: hero.data.credentials,
         specialty: hero.data.specialty,
         bmdcNumber: hero.data.bmdcNumber,
+        bmdcRegNo: hero.data.bmdcNumber,
+        tagline: hero.data.tagline,
         bio: hero.data.bio,
+        experience: "",
+        showBmdc: true,
+        showExperience: true,
+        showLanguages: true,
         photoUrl: hero.data.photoUrl.startsWith("https://res.cloudinary.com/")
           ? hero.data.photoUrl
           : "",
@@ -188,12 +271,18 @@ export function createCanvasFromContent(draft: SiteContent): {
       heading.style = { ...heading.style, fontSize: 42, fontWeight: "500" };
     }
     if (text.type === "text") {
-      text.content = { text: hero.data.bio || hero.data.tagline };
+      text.content = {
+        text: hero.data.bio || hero.data.tagline,
+        format: "paragraph",
+        level: "h2",
+      };
     }
     if (button.type === "button") {
       button.content = {
         label: hero.data.ctaLabel || "View Chamber Hours",
         href: hero.data.ctaHref || "#chamber",
+        variant: "solid",
+        showIcon: false,
       };
     }
   }
@@ -209,6 +298,16 @@ export function createCanvasFromContent(draft: SiteContent): {
       fee: chamber.data.consultationFee,
       note: chamber.data.appointmentNote,
       mapUrl: first?.mapUrl ?? "",
+      chambers: chamber.data.chambers.map((item) => ({
+        name: item.name,
+        address: item.address,
+        days: item.days,
+        hours: item.hours,
+        fee: chamber.data.consultationFee,
+        phone: item.phone,
+        note: item.notes,
+        mapUrl: item.mapUrl,
+      })),
     };
   }
 

@@ -5,6 +5,7 @@ import {
   Clock3,
   FileCheck2,
   Layers3,
+  LayoutTemplate,
   LockKeyhole,
   ShieldCheck,
 } from "lucide-react";
@@ -41,13 +42,19 @@ export default function LandingPage() {
               Templates
             </Link>
             <Link
-              href="/p/dr-farhana-rahman"
+              href="/dashboard"
               className="hidden text-sm font-medium text-ink-muted transition-colors hover:text-ink md:inline-flex"
+            >
+              My portfolios
+            </Link>
+            <Link
+              href="/p/dr-farhana-rahman"
+              className="hidden text-sm font-medium text-ink-muted transition-colors hover:text-ink lg:inline-flex"
             >
               Sample portfolio
             </Link>
             <Button asChild size="sm">
-              <Link href="/templates">Get started</Link>
+              <Link href="/dashboard">Get started</Link>
             </Button>
           </nav>
         </div>
@@ -65,19 +72,29 @@ export default function LandingPage() {
                 A portfolio as considered as your care.
               </h1>
               <p className="mt-6 max-w-xl text-[16px] leading-8 text-ink-muted sm:text-lg">
-                Compose your profile from calm, modular sections. Arrange chamber hours,
-                consultation fees and credentials with drag-and-drop, preview privately,
-                and publish to a clean <span className="tabular font-medium text-ink">/p/</span> link —
+                Design freely on a Wix-style canvas — move, resize and layer names,
+                chamber hours and consultation fees — or start from calm, modular
+                sections. Preview privately and publish to a clean{" "}
+                <span className="tabular font-medium text-ink">/p/</span> link,
                 no custom domain required.
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-3">
                 <Button asChild size="lg">
-                  <Link href="/templates">
-                    Choose a template
+                  <Link href="/dashboard">
+                    Start Building
                     <ArrowRight className="h-4 w-4" aria-hidden />
                   </Link>
                 </Button>
                 <Button asChild variant="outline" size="lg">
+                  <Link href="/templates">Choose a template</Link>
+                </Button>
+                <Button asChild variant="subtle" size="lg">
+                  <Link href="/editor/starter?template=specialist-editorial&mode=canvas">
+                    <LayoutTemplate className="h-4 w-4" aria-hidden />
+                    Open Free-form Editor
+                  </Link>
+                </Button>
+                <Button asChild variant="ghost" size="lg">
                   <Link href="/p/dr-farhana-rahman">
                     View live sample
                     <ArrowUpRight className="h-4 w-4" aria-hidden />
@@ -153,8 +170,8 @@ export default function LandingPage() {
               {[
                 {
                   icon: Layers3,
-                  title: "Compose & arrange",
-                  body: "Start from a clinical template, then add, reorder or hide sections with keyboard-accessible drag handles.",
+                  title: "Design & arrange",
+                  body: "Start on the free-form canvas to move, resize and layer elements — or compose with modular sections and keyboard-accessible drag handles.",
                 },
                 {
                   icon: LockKeyhole,
@@ -192,18 +209,23 @@ export default function LandingPage() {
                 Choose a clinical tone that fits your practice.
               </h2>
             </div>
-            <Button asChild variant="outline">
-              <Link href="/templates">
-                Explore templates
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline">
+                <Link href="/templates">
+                  Explore templates
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </Button>
+              <Button asChild variant="ghost">
+                <Link href="/dashboard">Go to dashboard</Link>
+              </Button>
+            </div>
           </div>
           <div className="mx-auto mt-8 grid w-full max-w-6xl gap-4 md:grid-cols-3">
             {TEMPLATE_META.map((template) => (
               <div
                 key={template.id}
-                className="rounded-xl border border-hairline bg-canvas p-5"
+                className="flex flex-col rounded-xl border border-hairline bg-canvas p-5"
               >
                 <div
                   className="h-1.5 w-12 rounded-full"
@@ -213,6 +235,12 @@ export default function LandingPage() {
                 <h3 className="mt-4 text-base font-semibold text-ink">{template.name}</h3>
                 <p className="mt-1 text-[13px] text-accent-dark">{template.specialty}</p>
                 <p className="mt-3 text-[13px] leading-6 text-ink-muted">{template.description}</p>
+                <Button asChild variant="outline" size="sm" className="mt-5 self-start">
+                  <Link href={`/editor/starter?template=${template.id}&mode=canvas` as const}>
+                    Edit Template in Canvas
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </Button>
               </div>
             ))}
           </div>

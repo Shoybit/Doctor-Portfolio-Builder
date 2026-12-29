@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { AlertCircle, Clock3, ExternalLink, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { DEFAULT_SECTION_STYLE } from "@/lib/schema";
 import { safeHref, telHref } from "@/lib/safety";
+import { cn } from "@/lib/utils";
 import { SectionShell } from "./SectionShell";
 import type { SectionViewProps } from "./types";
 
@@ -15,6 +17,7 @@ type ContactRow = {
 
 export function Contact({ section }: SectionViewProps<"contact">) {
   const { data } = section;
+  const sectionStyle = section.style ?? DEFAULT_SECTION_STYLE;
   const rows: ContactRow[] = [];
 
   if (data.phone) {
@@ -71,8 +74,14 @@ export function Contact({ section }: SectionViewProps<"contact">) {
       heading={data.heading}
       intro={data.intro}
       tone="muted"
+      sectionStyle={sectionStyle}
     >
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className={cn(
+        "grid gap-6",
+        sectionStyle.layoutVariant === "stacked"
+          ? "grid-cols-1"
+          : "grid-cols-1 lg:grid-cols-[1.1fr_0.9fr]",
+      )}>
         <div className="rounded-xl border border-hairline bg-surface p-5 sm:p-7">
           <ul className="divide-y divide-hairline">
             {rows.map((row) => (
@@ -105,7 +114,10 @@ export function Contact({ section }: SectionViewProps<"contact">) {
           </ul>
         </div>
 
-        <div className="space-y-4">
+        <div className={cn(
+          "space-y-4",
+          sectionStyle.layoutVariant === "reversed" && "lg:order-first",
+        )}>
           {data.hours && (
             <div className="rounded-xl border border-hairline bg-surface p-5 sm:p-6">
               <h3 className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-accent-dark uppercase">

@@ -1,7 +1,13 @@
-import { normalizeSiteContent, type SiteContent, type TemplateId } from "@/lib/schema";
+import { z } from "zod";
+import {
+  normalizeSiteContent,
+  SiteContentSchema,
+  type SiteContent,
+  type TemplateId,
+} from "@/lib/schema";
 
 /** Presets use the legacy section shape and are normalized to the hybrid SiteContent on load. */
-type LegacyPreset = Omit<SiteContent, "mode" | "pageStyle" | "elements">;
+type LegacyPreset = Omit<z.input<typeof SiteContentSchema>, "mode" | "pageStyle" | "elements">;
 
 export interface TemplateMeta {
   id: TemplateId;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isSafeAnchor, isSafeHref, sanitizeText } from "@/lib/safety";
+import { isSafeAnchor, isSafeHref, safeMediaHref, sanitizeText } from "@/lib/safety";
 
 export { isSafeHref, isSafeAnchor, safeHref, telHref, sanitizeText, sanitizeContent, SAFE_PROTOCOLS } from "@/lib/safety";
 
@@ -42,6 +42,12 @@ export const cloudinaryImageUrlSchema = z
   })
   .transform((value) => value.trim());
 
+export const httpsMediaUrlSchema = z
+  .string()
+  .max(1000)
+  .refine((value) => !value || Boolean(safeMediaHref(value)), "Media URLs must use https://")
+  .transform((value) => value.trim());
+
 /** Restricts CSS color tokens so untrusted strings cannot inject CSS URLs or declarations. */
 export const colorSchema = z
   .string()
@@ -52,9 +58,45 @@ export const colorSchema = z
   )
   .transform((value) => value.trim());
 
+const rgbChannel = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+const alphaChannel = "(?:0(?:\\.\\d+)?|1(?:\\.0+)?)";
+export const sectionBackgroundColorSchema = z
+  .string()
+  .trim()
+  .regex(
+    new RegExp(
+      `^(?:transparent|#(?:[\\da-fA-F]{3}|[\\da-fA-F]{4}|[\\da-fA-F]{6}|[\\da-fA-F]{8})|rgb\\(\\s*${rgbChannel}\\s*,\\s*${rgbChannel}\\s*,\\s*${rgbChannel}\\s*\\)|rgba\\(\\s*${rgbChannel}\\s*,\\s*${rgbChannel}\\s*,\\s*${rgbChannel}\\s*,\\s*${alphaChannel}\\s*\\))$`,
+    ),
+    "Use a valid hex, rgb/rgba or transparent color",
+  );
+
+export const SectionStyleSchema = z.object({
+  bgType: z.enum(["default", "solid", "gradient"]).default("default"),
+  bgColor: sectionBackgroundColorSchema.default("#ffffff"),
+  gradientFrom: sectionBackgroundColorSchema.default("#f0fdfa"),
+  gradientTo: sectionBackgroundColorSchema.default("#f8fafc"),
+  textAlign: z.enum(["left", "center"]).default("left"),
+  layoutVariant: z.enum(["default", "reversed", "stacked"]).default("default"),
+  paddingY: z.enum(["sm", "md", "lg"]).default("md"),
+  columns: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(3),
+});
+export type SectionStyle = z.infer<typeof SectionStyleSchema>;
+
+export const DEFAULT_SECTION_STYLE: SectionStyle = {
+  bgType: "default",
+  bgColor: "#ffffff",
+  gradientFrom: "#f0fdfa",
+  gradientTo: "#f8fafc",
+  textAlign: "left",
+  layoutVariant: "default",
+  paddingY: "md",
+  columns: 3,
+};
+
 export const sectionBase = {
   id: z.string().regex(/^[a-zA-Z0-9_-]{3,64}$/, "Invalid section id"),
   enabled: z.boolean().default(true),
+  style: SectionStyleSchema.default(DEFAULT_SECTION_STYLE),
 };
 
 export const HeroSectionSchema = z.object({
@@ -252,11 +294,14 @@ export const ElementStyleSchema = z.object({
   textColor: colorSchema.default("#0f172a"),
   fontSize: z.number().min(10).max(96).default(16),
   fontWeight: z.enum(["400", "500", "600", "700"]).default("400"),
+  fontFamily: z.enum(["inherit", "jakarta", "editorial", "bengali"]).default("inherit"),
+  lineHeight: z.number().min(1).max(2.5).optional(),
   textAlign: z.enum(["left", "center", "right"]).default("left"),
   borderRadius: z.number().min(0).max(80).default(0),
   borderColor: colorSchema.default("#e7e5e4"),
   shadow: z.boolean().default(false),
   padding: z.number().min(0).max(80).default(0),
+  opacity: z.number().min(0.1).max(1).default(1),
 });
 export type ElementStyle = z.infer<typeof ElementStyleSchema>;
 
@@ -265,23 +310,29 @@ export const DEFAULT_ELEMENT_STYLE: ElementStyle = {
   textColor: "#0f172a",
   fontSize: 16,
   fontWeight: "400",
+  fontFamily: "inherit",
   textAlign: "left",
   borderRadius: 0,
   borderColor: "#e7e5e4",
   shadow: false,
   padding: 0,
+  opacity: 1,
 };
 
 export const PageStyleSchema = z.object({
-  backgroundType: z.enum(["solid", "gradient", "image"]).default("solid"),
+  backgroundType: z.enum(["solid", "gradient", "image", "video"]).default("solid"),
   backgroundColor: colorSchema.default("#fafaf9"),
   gradientFrom: colorSchema.default("#f0fdfa"),
   gradientTo: colorSchema.default("#ffffff"),
   gradientAngle: z.number().min(0).max(360).default(135),
   backgroundImageUrl: cloudinaryImageUrlSchema.default(""),
+  backgroundVideoUrl: httpsMediaUrlSchema.default(""),
+  backgroundVideoPoster: cloudinaryImageUrlSchema.default(""),
+  backgroundOverlayTint: colorSchema.default("rgba(15, 23, 42, 0.18)"),
   fontFamily: z.enum(["jakarta", "editorial", "bengali"]).default("jakarta"),
   accentColor: colorSchema.default("#0d9488"),
-  canvasHeight: z.number().min(600).max(4000).default(1400),
+  desktopHeight: z.number().min(600).max(6200).default(1400),
+  mobileHeight: z.number().min(600).max(6200).default(1200),
 });
 export type PageStyle = z.infer<typeof PageStyleSchema>;
 
@@ -292,9 +343,13 @@ export const DEFAULT_PAGE_STYLE: PageStyle = {
   gradientTo: "#ffffff",
   gradientAngle: 135,
   backgroundImageUrl: "",
+  backgroundVideoUrl: "",
+  backgroundVideoPoster: "",
+  backgroundOverlayTint: "rgba(15, 23, 42, 0.18)",
   fontFamily: "jakarta",
   accentColor: "#0d9488",
-  canvasHeight: 1400,
+  desktopHeight: 1400,
+  mobileHeight: 1200,
 };
 
 const canvasElementBase = {
@@ -319,7 +374,11 @@ export const HeadingElementSchema = z.object({
 export const TextElementSchema = z.object({
   ...canvasElementBase,
   type: z.literal("text"),
-  content: z.object({ text: text(3000) }),
+  content: z.object({
+    text: text(3000),
+    format: z.enum(["paragraph", "heading"]).default("paragraph"),
+    level: z.enum(["h1", "h2"]).default("h2"),
+  }),
 });
 
 export const DoctorCardElementSchema = z.object({
@@ -328,9 +387,16 @@ export const DoctorCardElementSchema = z.object({
   content: z.object({
     name: requiredText(120),
     credentials: text(180),
+    degrees: text(180).default(""),
     specialty: text(140),
     bmdcNumber: text(60),
+    bmdcRegNo: text(60).default(""),
+    tagline: text(240).default(""),
     bio: text(600),
+    experience: text(40).default(""),
+    showBmdc: z.boolean().default(true),
+    showExperience: z.boolean().default(true),
+    showLanguages: z.boolean().default(true),
     photoUrl: cloudinaryImageUrlSchema,
     languages: z.array(text(40)).max(8).default([]),
   }),
@@ -342,6 +408,7 @@ export const ImageElementSchema = z.object({
   content: z.object({
     src: cloudinaryImageUrlSchema,
     alt: text(160),
+    fit: z.enum(["cover", "contain"]).default("cover"),
   }),
 });
 
@@ -351,6 +418,66 @@ export const ButtonElementSchema = z.object({
   content: z.object({
     label: requiredText(80),
     href: safeLinkSchema,
+    variant: z.enum(["solid", "outline"]).default("solid"),
+    showIcon: z.boolean().default(false),
+  }),
+});
+
+const CanvasChamberSchema = z.object({
+  name: text(120),
+  address: text(300),
+  days: text(120),
+  hours: text(120),
+  fee: text(80),
+  phone: text(50),
+  note: text(400),
+  mapUrl: safeLinkSchema,
+});
+
+const CanvasBackgroundSchema = z.object({
+  backgroundType: z.enum(["solid", "gradient", "image", "video"]).default("solid"),
+  backgroundColor: colorSchema.default("#0f766e"),
+  gradientFrom: colorSchema.default("#0f766e"),
+  gradientTo: colorSchema.default("#0b3b37"),
+  gradientAngle: z.number().min(0).max(360).default(135),
+  backgroundImageUrl: cloudinaryImageUrlSchema.default(""),
+  backgroundVideoUrl: httpsMediaUrlSchema.default(""),
+  backgroundVideoPoster: cloudinaryImageUrlSchema.default(""),
+  overlayTint: colorSchema.default("rgba(15, 23, 42, 0.18)"),
+});
+
+export const BoxElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("box"),
+  content: CanvasBackgroundSchema.extend({
+    text: text(3000).default(""),
+  }),
+});
+
+export const HeroBannerElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("hero-banner"),
+  content: CanvasBackgroundSchema.extend({
+    heading: text(200).default("Your Heading"),
+    subtext: text(600).default("Add a short introduction here."),
+    ctaLabel: text(80).default(""),
+    ctaHref: safeLinkSchema.default(""),
+  }),
+});
+
+export const VideoBannerElementSchema = z.object({
+  ...canvasElementBase,
+  type: z.literal("video-banner"),
+  content: z.object({
+    videoUrl: httpsMediaUrlSchema.default(""),
+    posterUrl: cloudinaryImageUrlSchema.default(""),
+    overlayTint: colorSchema.default("rgba(15, 23, 42, 0.32)"),
+    heading: text(200).default(""),
+    subtext: text(600).default(""),
+    ctaLabel: text(80).default(""),
+    ctaHref: safeLinkSchema.default(""),
+    showControls: z.boolean().default(true),
+    muted: z.boolean().default(true),
   }),
 });
 
@@ -366,6 +493,7 @@ export const ChamberBoxElementSchema = z.object({
     fee: text(80),
     note: text(400),
     mapUrl: safeLinkSchema,
+    chambers: z.array(CanvasChamberSchema).max(6).default([]),
   }),
 });
 
@@ -376,6 +504,9 @@ export const DividerElementSchema = z.object({
 });
 
 export const CanvasElementSchema = z.discriminatedUnion("type", [
+  BoxElementSchema,
+  HeroBannerElementSchema,
+  VideoBannerElementSchema,
   HeadingElementSchema,
   TextElementSchema,
   DoctorCardElementSchema,
@@ -387,12 +518,27 @@ export const CanvasElementSchema = z.discriminatedUnion("type", [
 
 export type CanvasElement = z.infer<typeof CanvasElementSchema>;
 export type CanvasElementType = CanvasElement["type"];
+export const CanvasElementTypeSchema = z.enum([
+  "box",
+  "hero-banner",
+  "video-banner",
+  "heading",
+  "text",
+  "doctor-card",
+  "image",
+  "button",
+  "chamber-box",
+  "divider",
+]);
 export type CanvasElementData<T extends CanvasElementType> = Extract<CanvasElement, { type: T }>["content"];
 export type PageFontFamily = PageStyle["fontFamily"];
 
 export const CANVAS_ELEMENT_LABELS: Record<CanvasElementType, string> = {
+  box: "Box / Frame",
+  "hero-banner": "Hero Banner",
+  "video-banner": "Video Banner",
   heading: "Heading",
-  text: "Bio Text",
+  text: "Text",
   "doctor-card": "Name / Role Card",
   image: "Photo",
   button: "CTA Button",
@@ -434,7 +580,8 @@ export type SiteContent = z.infer<typeof SiteContentSchema>;
 
 /** Normalizes legacy docs (no mode/pageStyle/elements) without requiring a DB migration. */
 export function normalizeSiteContent(raw: unknown): SiteContent {
-  const parsed = SiteContentSchema.safeParse(raw);
+  const normalizedRaw = migrateCanvasHeights(raw);
+  const parsed = SiteContentSchema.safeParse(normalizedRaw);
   if (parsed.success) return parsed.data;
   // Fall back to legacy-safe defaults for any malformed optional canvas fields.
   const fallback = SiteContentSchema.safeParse({
@@ -445,6 +592,48 @@ export function normalizeSiteContent(raw: unknown): SiteContent {
   });
   if (fallback.success) return fallback.data;
   throw new Error("Stored site content is invalid");
+}
+
+function migrateCanvasHeights(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const content = raw as Record<string, unknown>;
+  const style =
+    typeof content.pageStyle === "object" && content.pageStyle !== null && !Array.isArray(content.pageStyle)
+      ? (content.pageStyle as Record<string, unknown>)
+      : {};
+  const legacyHeight =
+    typeof style.canvasHeight === "number" && style.canvasHeight >= 600 && style.canvasHeight <= 4000
+      ? style.canvasHeight
+      : undefined;
+  const elements = Array.isArray(content.elements) ? content.elements : [];
+  const mobileBottom = elements.reduce((bottom, value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return bottom;
+    const layout = (value as Record<string, unknown>).layout;
+    const mobile =
+      typeof layout === "object" && layout !== null && !Array.isArray(layout)
+        ? (layout as Record<string, unknown>).mobile
+        : undefined;
+    if (typeof mobile !== "object" || mobile === null || Array.isArray(mobile)) return bottom;
+    const position = mobile as Record<string, unknown>;
+    if (position.hidden === true || typeof position.y !== "number" || typeof position.height !== "number") {
+      return bottom;
+    }
+    return Math.max(bottom, position.y + position.height);
+  }, 0);
+  const styleWithoutLegacyHeight = { ...style };
+  delete styleWithoutLegacyHeight.canvasHeight;
+  return {
+    ...content,
+    pageStyle: {
+      ...styleWithoutLegacyHeight,
+      desktopHeight: style.desktopHeight ?? legacyHeight ?? DEFAULT_PAGE_STYLE.desktopHeight,
+      mobileHeight:
+        style.mobileHeight ??
+        (mobileBottom > 0
+          ? Math.max(900, Math.min(6200, mobileBottom + 48))
+          : legacyHeight ?? DEFAULT_PAGE_STYLE.mobileHeight),
+    },
+  };
 }
 
 export const CreateSiteSchema = z.object({

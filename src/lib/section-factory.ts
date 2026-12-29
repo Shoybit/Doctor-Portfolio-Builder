@@ -1,4 +1,4 @@
-import type { Section, SectionType } from "@/lib/schema";
+import { DEFAULT_SECTION_STYLE, type Section, type SectionType } from "@/lib/schema";
 
 export interface SectionLibraryItem {
   type: SectionType;
@@ -60,6 +60,7 @@ export function createDefaultSection(type: SectionType): Section {
         id,
         type,
         enabled: true,
+        style: { ...DEFAULT_SECTION_STYLE },
         data: {
           doctorName: "Dr. Your Name",
           credentials: "MBBS, FCPS",
@@ -79,6 +80,7 @@ export function createDefaultSection(type: SectionType): Section {
         id,
         type,
         enabled: true,
+        style: { ...DEFAULT_SECTION_STYLE },
         data: {
           heading: "About the Practice",
           body: "",
@@ -92,6 +94,7 @@ export function createDefaultSection(type: SectionType): Section {
         id,
         type,
         enabled: true,
+        style: { ...DEFAULT_SECTION_STYLE },
         data: {
           heading: "Chamber & Consultation Hours",
           intro: "",
@@ -116,6 +119,7 @@ export function createDefaultSection(type: SectionType): Section {
         id,
         type,
         enabled: true,
+        style: { ...DEFAULT_SECTION_STYLE },
         data: {
           heading: "Areas of Care",
           intro: "",
@@ -127,6 +131,7 @@ export function createDefaultSection(type: SectionType): Section {
         id,
         type,
         enabled: true,
+        style: { ...DEFAULT_SECTION_STYLE },
         data: {
           heading: "Appointments & Enquiries",
           intro: "",

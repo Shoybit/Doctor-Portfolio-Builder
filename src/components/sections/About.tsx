@@ -1,10 +1,12 @@
 import { GraduationCap, BriefcaseMedical, Languages } from "lucide-react";
+import { DEFAULT_SECTION_STYLE } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { SectionShell } from "./SectionShell";
 import type { SectionViewProps } from "./types";
 
 export function About({ section, templateId = "classic-clinic" }: SectionViewProps<"about">) {
   const { data } = section;
+  const sectionStyle = section.style ?? DEFAULT_SECTION_STYLE;
   const paragraphs = data.body
     .split(/\n\s*\n/)
     .map((p) => p.trim())
@@ -16,8 +18,14 @@ export function About({ section, templateId = "classic-clinic" }: SectionViewPro
       eyebrow="Profile"
       heading={data.heading}
       tone={templateId === "classic-clinic" ? "default" : "muted"}
+      sectionStyle={sectionStyle}
     >
-      <div className="grid gap-10 lg:grid-cols-[1fr_0.95fr] lg:gap-14">
+      <div className={cn(
+        "grid gap-10 lg:gap-14",
+        sectionStyle.layoutVariant === "stacked"
+          ? "grid-cols-1"
+          : "grid-cols-1 lg:grid-cols-[1fr_0.95fr]",
+      )}>
         <div className="prose-clinical space-y-4 text-[15px] leading-8 text-ink-muted">
           {paragraphs.map((paragraph, index) => (
             <p key={index}>{paragraph}</p>
@@ -27,7 +35,10 @@ export function About({ section, templateId = "classic-clinic" }: SectionViewPro
           )}
         </div>
 
-        <div className="space-y-7">
+        <div className={cn(
+          "space-y-7",
+          sectionStyle.layoutVariant === "reversed" && "lg:order-first",
+        )}>
           {data.education.length > 0 && (
             <div className="rounded-xl border border-hairline bg-surface p-5 sm:p-6">
               <h3 className="mb-4 flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-accent-dark uppercase">

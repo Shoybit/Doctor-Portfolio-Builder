@@ -34,6 +34,19 @@ export function safeHref(value?: string | null): string | undefined {
   return isSafeHref(trimmed) || isSafeAnchor(trimmed) ? trimmed : undefined;
 }
 
+/** Media sources are restricted to HTTPS; never use mailto:, tel: or data: as a media URL. */
+export function safeMediaHref(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 1000 || /[\u0000-\u001F\u007F]/.test(trimmed)) return undefined;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" && url.hostname ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Builds a tel: link from a free-text phone/WhatsApp number. */
 export function telHref(value?: string | null): string | undefined {
   if (!value) return undefined;

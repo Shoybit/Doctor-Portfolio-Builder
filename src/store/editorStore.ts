@@ -2,12 +2,16 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { create } from "zustand";
 import { temporal } from "zundo";
 import {
+  CANVAS_DESKTOP_WIDTH,
+  CANVAS_MOBILE_WIDTH,
   DEFAULT_PAGE_STYLE,
+  DEFAULT_SECTION_STYLE,
   type EditorMode,
   type PageStyle,
   type Section,
   type SectionData,
   type SectionType,
+  type SectionStyle,
   type SiteContent,
   type TemplateId,
 } from "@/lib/schema";
@@ -49,6 +53,8 @@ export interface EditorState {
   savedDraft: SiteContent;
   selectedSectionId: string | null;
   selectedElementId: string | null;
+  selectedElementIds: string[];
+  snapToGrid: boolean;
   isDirty: boolean;
   saveStatus: SaveStatus;
   lastSavedAt: string | null;
@@ -58,7 +64,12 @@ export interface EditorState {
   setDraft: (draft: SiteContent) => void;
   setEditorMode: (mode: EditorMode) => void;
   updatePageStyle: (patch: Partial<PageStyle>) => void;
-  addCanvasElement: (type: CanvasElementType) => string | null;
+  fitCanvasHeight: (viewport: CanvasViewport) => void;
+  resetMobileLayout: () => void;
+  addCanvasElement: (
+    type: CanvasElementType,
+    placement?: { viewport: CanvasViewport; x?: number; y?: number },
+  ) => string | null;
   updateCanvasElement: <T extends CanvasElementType>(
     elementId: string,
     patch: {
@@ -76,9 +87,22 @@ export interface EditorState {
   ) => void;
   bringForward: (elementId: string) => void;
   sendBackward: (elementId: string) => void;
+  bringToFront: (elementId: string) => void;
+  sendToBack: (elementId: string) => void;
   duplicateCanvasElement: (elementId: string) => string | null;
   deleteCanvasElement: (elementId: string) => void;
-  selectElement: (elementId: string | null) => void;
+  selectElement: (elementId: string | null, additive?: boolean) => void;
+  setSnapToGrid: (enabled: boolean) => void;
+  alignCanvasElements: (
+    elementIds: string[],
+    viewport: CanvasViewport,
+    alignment: "left" | "center" | "right" | "canvas-center",
+  ) => void;
+  distributeCanvasElements: (
+    elementIds: string[],
+    viewport: CanvasViewport,
+    axis: "horizontal" | "vertical",
+  ) => void;
   autoLayoutMobileFromDesktop: () => void;
   addSection: (type: SectionType, atIndex?: number) => string;
   removeSection: (sectionId: string) => void;
@@ -87,6 +111,7 @@ export interface EditorState {
     sectionId: string,
     patch: Partial<SectionData<T>>,
   ) => void;
+  updateSectionStyle: (sectionId: string, patch: Partial<SectionStyle>) => void;
   reorderSections: (activeId: string, overId: string) => void;
   reorderSectionItems: (
     sectionId: string,
@@ -98,6 +123,7 @@ export interface EditorState {
   toggleSectionEnabled: (sectionId: string) => void;
   selectSection: (sectionId: string | null) => void;
   markSaved: (expectedDraft?: SiteContent, savedAt?: string) => void;
+  discardUnsavedChanges: () => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
   undo: () => void;
   redo: () => void;
@@ -162,6 +188,8 @@ export const useEditorStore = create<EditorState>()(
         savedDraft: EMPTY_DRAFT,
         selectedSectionId: null,
         selectedElementId: null,
+        selectedElementIds: [],
+        snapToGrid: true,
         isDirty: false,
         saveStatus: "idle",
         lastSavedAt: null,
@@ -180,6 +208,8 @@ export const useEditorStore = create<EditorState>()(
             savedDraft: clean,
             selectedSectionId: clean.sections[0]?.id ?? null,
             selectedElementId: clean.elements[0]?.id ?? null,
+            selectedElementIds: clean.elements[0] ? [clean.elements[0].id] : [],
+            snapToGrid: true,
             isDirty: false,
             saveStatus: "idle",
             lastSavedAt: initial.lastSavedAt ?? null,
@@ -194,7 +224,7 @@ export const useEditorStore = create<EditorState>()(
           const state = get();
           if (mode === state.draft.mode) return;
           if (mode === "sections") {
-            set(commitDraft({ ...state.draft, mode }, { selectedElementId: null }));
+            set(commitDraft({ ...state.draft, mode }, { selectedElementId: null, selectedElementIds: [] }));
             return;
           }
           // Upgrade to free-form canvas, seeding from existing sections the first time.
@@ -209,7 +239,10 @@ export const useEditorStore = create<EditorState>()(
           set(
             commitDraft(
               { ...state.draft, mode, elements: seeded, pageStyle },
-              { selectedElementId: seeded[0]?.id ?? null },
+              {
+                selectedElementId: seeded[0]?.id ?? null,
+                selectedElementIds: seeded[0] ? [seeded[0].id] : [],
+              },
             ),
           );
         },
@@ -217,14 +250,69 @@ export const useEditorStore = create<EditorState>()(
         updatePageStyle: (patch) =>
           set(commitDraft({ ...get().draft, pageStyle: { ...get().draft.pageStyle, ...patch } })),
 
-        addCanvasElement: (type) => {
+        fitCanvasHeight: (viewport) => {
+          const state = get();
+          const bottom = state.draft.elements.reduce((max, element) => {
+            const layout = element.layout[viewport];
+            return layout.hidden ? max : Math.max(max, layout.y + layout.height);
+          }, 0);
+          const height = Math.max(viewport === "mobile" ? 900 : 600, bottom + 48);
+          set(commitDraft({
+            ...state.draft,
+            pageStyle: {
+              ...state.draft.pageStyle,
+              [viewport === "mobile" ? "mobileHeight" : "desktopHeight"]: Math.min(6200, height),
+            },
+          }));
+        },
+
+        resetMobileLayout: () => {
+          const state = get();
+          const elements = autoLayoutMobile(state.draft.elements);
+          const bottom = elements.reduce(
+            (max, element) => element.layout.mobile.hidden
+              ? max
+              : Math.max(max, element.layout.mobile.y + element.layout.mobile.height),
+            0,
+          );
+          set(commitDraft({
+            ...state.draft,
+            elements,
+            pageStyle: {
+              ...state.draft.pageStyle,
+              mobileHeight: Math.max(900, Math.min(6200, bottom + 48)),
+            },
+          }));
+        },
+
+        addCanvasElement: (type, placement) => {
           const state = get();
           if (state.draft.elements.length >= 60) return null;
           const element = createDefaultCanvasElement(type, state.draft.elements);
+          const viewport = placement?.viewport ?? "desktop";
+          const targetLayout = element.layout[viewport];
+          if (placement?.x !== undefined && placement.y !== undefined) {
+            targetLayout.x = Math.max(0, Math.min(2000, Math.round(placement.x)));
+            targetLayout.y = Math.max(0, Math.min(4000, Math.round(placement.y)));
+          } else {
+            const designWidth = viewport === "mobile" ? 375 : 1200;
+            const stageHeight = viewport === "desktop"
+              ? state.draft.pageStyle.desktopHeight
+              : Math.max(
+                  state.draft.pageStyle.mobileHeight,
+                  ...state.draft.elements.map((item) =>
+                    item.layout.mobile.hidden
+                      ? 0
+                      : item.layout.mobile.y + item.layout.mobile.height + 48,
+                  ),
+                );
+            targetLayout.x = Math.max(0, Math.round((designWidth - targetLayout.width) / 2));
+            targetLayout.y = Math.max(0, Math.round((stageHeight - targetLayout.height) / 2));
+          }
           set(
             commitDraft(
               { ...state.draft, elements: [...state.draft.elements, element] },
-              { selectedElementId: element.id },
+              { selectedElementId: element.id, selectedElementIds: [element.id] },
             ),
           );
           return element.id;
@@ -336,6 +424,138 @@ export const useEditorStore = create<EditorState>()(
           );
         },
 
+        bringToFront: (elementId) => {
+          const state = get();
+          const target = state.draft.elements.find((element) => element.id === elementId);
+          if (!target) return;
+          const ordered = [
+            ...state.draft.elements.filter((element) => element.id !== elementId)
+              .sort((a, b) => a.layout.desktop.zIndex - b.layout.desktop.zIndex),
+            target,
+          ];
+          const zIndexes = new Map(ordered.map((element, index) => [element.id, index]));
+          set(commitDraft({
+            ...state.draft,
+            elements: state.draft.elements.map((element) => {
+              const zIndex = zIndexes.get(element.id) ?? element.layout.desktop.zIndex;
+              return {
+                ...element,
+                layout: {
+                  desktop: { ...element.layout.desktop, zIndex },
+                  mobile: { ...element.layout.mobile, zIndex },
+                },
+              };
+            }),
+          }));
+        },
+
+        sendToBack: (elementId) => {
+          const state = get();
+          const target = state.draft.elements.find((element) => element.id === elementId);
+          if (!target) return;
+          const ordered = [
+            target,
+            ...state.draft.elements.filter((element) => element.id !== elementId)
+              .sort((a, b) => a.layout.desktop.zIndex - b.layout.desktop.zIndex),
+          ];
+          const zIndexes = new Map(ordered.map((element, index) => [element.id, index]));
+          set(commitDraft({
+            ...state.draft,
+            elements: state.draft.elements.map((element) => {
+              const zIndex = zIndexes.get(element.id) ?? element.layout.desktop.zIndex;
+              return {
+                ...element,
+                layout: {
+                  desktop: { ...element.layout.desktop, zIndex },
+                  mobile: { ...element.layout.mobile, zIndex },
+                },
+              };
+            }),
+          }));
+        },
+
+        alignCanvasElements: (elementIds, viewport, alignment) => {
+          const state = get();
+          const selected = state.draft.elements.filter((element) => elementIds.includes(element.id));
+          if (selected.length === 0) return;
+          const layouts = selected.map((element) => element.layout[viewport]);
+          const left = Math.min(...layouts.map((layout) => layout.x));
+          const right = Math.max(...layouts.map((layout) => layout.x + layout.width));
+          const top = Math.min(...layouts.map((layout) => layout.y));
+          const bottom = Math.max(...layouts.map((layout) => layout.y + layout.height));
+          const centerX = (left + right) / 2;
+          const patchFor = (element: CanvasElement): Partial<ElementLayout> => {
+            const layout = element.layout[viewport];
+            if (alignment === "left") return { x: left };
+            if (alignment === "right") return { x: right - layout.width };
+            if (alignment === "center") return { x: Math.round(centerX - layout.width / 2) };
+            const canvasWidth = viewport === "mobile" ? CANVAS_MOBILE_WIDTH : CANVAS_DESKTOP_WIDTH;
+            const canvasHeight = viewport === "mobile"
+              ? state.draft.pageStyle.mobileHeight
+              : state.draft.pageStyle.desktopHeight;
+            const groupWidth = right - left;
+            const groupHeight = bottom - top;
+            const offsetX = Math.max(0, Math.round((canvasWidth - groupWidth) / 2) - left);
+            const offsetY = Math.max(0, Math.round((canvasHeight - groupHeight) / 2) - top);
+            return { x: layout.x + offsetX, y: layout.y + offsetY };
+          };
+          const elements = state.draft.elements.map((element) => {
+            if (!elementIds.includes(element.id)) return element;
+            return {
+              ...element,
+              layout: {
+                ...element.layout,
+                [viewport]: { ...element.layout[viewport], ...patchFor(element) },
+              },
+            };
+          });
+          set(commitDraft({ ...state.draft, elements }));
+        },
+
+        distributeCanvasElements: (elementIds, viewport, axis) => {
+          const state = get();
+          const selected = state.draft.elements
+            .filter((element) => elementIds.includes(element.id))
+            .sort((a, b) =>
+              axis === "horizontal"
+                ? a.layout[viewport].x - b.layout[viewport].x
+                : a.layout[viewport].y - b.layout[viewport].y,
+            );
+          if (selected.length < 3) return;
+          const first = selected[0].layout[viewport];
+          const last = selected[selected.length - 1].layout[viewport];
+          const start = axis === "horizontal" ? first.x : first.y;
+          const end = axis === "horizontal" ? last.x + last.width : last.y + last.height;
+          const totalSize = selected.reduce(
+            (sum, element) => sum + (axis === "horizontal" ? element.layout[viewport].width : element.layout[viewport].height),
+            0,
+          );
+          const gap = (end - start - totalSize) / (selected.length - 1);
+          if (gap < 0) return;
+          let cursor = start;
+          const positions = new Map<string, number>();
+          for (const element of selected) {
+            const layout = element.layout[viewport];
+            positions.set(element.id, Math.round(cursor));
+            cursor += (axis === "horizontal" ? layout.width : layout.height) + gap;
+          }
+          const elements = state.draft.elements.map((element) => {
+            const position = positions.get(element.id);
+            if (position === undefined) return element;
+            return {
+              ...element,
+              layout: {
+                ...element.layout,
+                [viewport]: {
+                  ...element.layout[viewport],
+                  [axis === "horizontal" ? "x" : "y"]: position,
+                },
+              },
+            };
+          });
+          set(commitDraft({ ...state.draft, elements }));
+        },
+
         duplicateCanvasElement: (elementId) => {
           const state = get();
           if (state.draft.elements.length >= 60) return null;
@@ -361,7 +581,10 @@ export const useEditorStore = create<EditorState>()(
           };
           const elements = [...state.draft.elements];
           elements.splice(index + 1, 0, copy);
-          set(commitDraft({ ...state.draft, elements }, { selectedElementId: copy.id }));
+          set(commitDraft(
+            { ...state.draft, elements },
+            { selectedElementId: copy.id, selectedElementIds: [copy.id] },
+          ));
           return copy.id;
         },
 
@@ -376,12 +599,41 @@ export const useEditorStore = create<EditorState>()(
                   state.selectedElementId === elementId
                     ? (elements[0]?.id ?? null)
                     : state.selectedElementId,
+                selectedElementIds:
+                  state.selectedElementIds.includes(elementId)
+                    ? state.selectedElementIds.filter((id) => id !== elementId).length
+                      ? state.selectedElementIds.filter((id) => id !== elementId)
+                      : elements[0] ? [elements[0].id] : []
+                    : state.selectedElementIds,
               },
             ),
           );
         },
 
-        selectElement: (elementId) => set({ selectedElementId: elementId }),
+        selectElement: (elementId, additive = false) => {
+          if (!elementId) {
+            set({ selectedElementId: null, selectedElementIds: [] });
+            return;
+          }
+          const selected = get().selectedElementIds;
+          if (!additive) {
+            set({ selectedElementId: elementId, selectedElementIds: [elementId] });
+            return;
+          }
+          if (selected.includes(elementId)) {
+            const remaining = selected.filter((id) => id !== elementId);
+            set({
+              selectedElementId: get().selectedElementId === elementId
+                ? remaining[remaining.length - 1] ?? null
+                : get().selectedElementId,
+              selectedElementIds: remaining,
+            });
+          } else {
+            set({ selectedElementId: elementId, selectedElementIds: [...selected, elementId] });
+          }
+        },
+
+        setSnapToGrid: (enabled) => set({ snapToGrid: enabled }),
 
         autoLayoutMobileFromDesktop: () => {
           const state = get();
@@ -430,6 +682,19 @@ export const useEditorStore = create<EditorState>()(
           const sections = state.draft.sections.map((section) =>
             section.id === sectionId
               ? ({ ...section, data: { ...section.data, ...patch } } as Section)
+              : section,
+          );
+          set(commitDraft({ ...state.draft, sections }));
+        },
+
+        updateSectionStyle: (sectionId, patch) => {
+          const state = get();
+          const sections = state.draft.sections.map((section) =>
+            section.id === sectionId
+              ? {
+                  ...section,
+                  style: { ...DEFAULT_SECTION_STYLE, ...section.style, ...patch },
+                }
               : section,
           );
           set(commitDraft({ ...state.draft, sections }));
@@ -504,6 +769,16 @@ export const useEditorStore = create<EditorState>()(
           });
         },
 
+        discardUnsavedChanges: () => {
+          const state = get();
+          if (!state.isDirty) return;
+          const selectedId = state.draft.elements.some((element) => element.id === state.selectedElementId)
+            ? state.selectedElementId
+            : state.savedDraft.elements[0]?.id ?? null;
+          const selectedElementIds = selectedId ? [selectedId] : [];
+          set(commitDraft(state.savedDraft, { selectedElementId: selectedId, selectedElementIds }));
+        },
+
         setSaveStatus: (status, error = null) =>
           set({ saveStatus: status, saveError: error }),
 
@@ -511,14 +786,34 @@ export const useEditorStore = create<EditorState>()(
           if (useEditorStore.temporal.getState().pastStates.length === 0) return;
           useEditorStore.temporal.getState().undo();
           const state = get();
-          set({ isDirty: !isSameContent(state.draft, state.savedDraft), saveStatus: "idle" });
+          const elementIds = new Set(state.draft.elements.map((element) => element.id));
+          const selectedElementIds = state.selectedElementIds.filter((id) => elementIds.has(id));
+          const selectedElementId = state.selectedElementId && elementIds.has(state.selectedElementId)
+            ? state.selectedElementId
+            : selectedElementIds[selectedElementIds.length - 1] ?? state.draft.elements[0]?.id ?? null;
+          set({
+            selectedElementId,
+            selectedElementIds: selectedElementIds.length ? selectedElementIds : selectedElementId ? [selectedElementId] : [],
+            isDirty: !isSameContent(state.draft, state.savedDraft),
+            saveStatus: "idle",
+          });
         },
 
         redo: () => {
           if (useEditorStore.temporal.getState().futureStates.length === 0) return;
           useEditorStore.temporal.getState().redo();
           const state = get();
-          set({ isDirty: !isSameContent(state.draft, state.savedDraft), saveStatus: "idle" });
+          const elementIds = new Set(state.draft.elements.map((element) => element.id));
+          const selectedElementIds = state.selectedElementIds.filter((id) => elementIds.has(id));
+          const selectedElementId = state.selectedElementId && elementIds.has(state.selectedElementId)
+            ? state.selectedElementId
+            : selectedElementIds[selectedElementIds.length - 1] ?? state.draft.elements[0]?.id ?? null;
+          set({
+            selectedElementId,
+            selectedElementIds: selectedElementIds.length ? selectedElementIds : selectedElementId ? [selectedElementId] : [],
+            isDirty: !isSameContent(state.draft, state.savedDraft),
+            saveStatus: "idle",
+          });
         },
       };
     },

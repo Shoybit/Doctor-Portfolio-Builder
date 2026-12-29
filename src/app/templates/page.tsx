@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
 import { RenderSections } from "@/components/sections";
+import { UseTemplateButton } from "@/components/templates/UseTemplateButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getTemplateContent, TEMPLATE_META } from "@/lib/templates";
@@ -20,7 +21,12 @@ export default function TemplatesPage() {
             <ArrowLeft className="h-4 w-4 text-accent-dark" aria-hidden />
             Back to overview
           </Link>
-          <Badge>3 clinical templates</Badge>
+          <div className="flex items-center gap-3">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard">My portfolios</Link>
+            </Button>
+            <Badge>3 clinical templates</Badge>
+          </div>
         </div>
       </header>
 
@@ -33,9 +39,10 @@ export default function TemplatesPage() {
             Clinical layouts, composed with restraint.
           </h1>
           <p className="mt-5 text-[15px] leading-8 text-ink-muted">
-            Every template uses the same five modular sections — Hero, About, Chamber,
-            Services and Contact — with different order, emphasis and typography.
-            Swap, reorder or edit anything after you begin.
+            Each preview shows the five modular clinical sections — Hero, About,
+            Chamber, Services and Contact. Choose <strong className="font-semibold text-ink">Use &amp; Edit in Canvas</strong>{" "}
+            to open the free-form Wix-style editor seeded with that template&apos;s content,
+            or switch to Sections mode at any time.
           </p>
         </header>
 
@@ -88,12 +95,14 @@ export default function TemplatesPage() {
                   <RenderSections sections={content.sections} templateId={template.id} />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-canvas px-5 py-4 sm:px-7">
-                  <p className="text-[13px] text-ink-subtle">
-                    Live sample content — not yet connected to an account.
-                  </p>
-                  <Button asChild variant="outline" size="sm">
-                    <Link href="/">Back to overview</Link>
+                <div className="flex flex-col gap-3 border-t border-hairline bg-canvas px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                  <UseTemplateButton
+                    templateId={template.id}
+                    baseSlug={content.slug}
+                    title={content.title}
+                  />
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href="/dashboard">Open dashboard</Link>
                   </Button>
                 </div>
               </section>
