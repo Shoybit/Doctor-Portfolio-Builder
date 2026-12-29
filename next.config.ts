@@ -13,8 +13,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // Enabled once all dynamic routes in Step 4 are scaffolded.
-  // typedRoutes: true,
+  typedRoutes: true,
 };
 
 export default nextConfig;
